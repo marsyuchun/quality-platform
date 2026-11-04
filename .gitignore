@@ -1,0 +1,16 @@
+.DS_Store
+.env
+.env.*
+!.env.example
+node_modules/
+dist/
+coverage/
+*.log
+.playwright-cli/
+test-results/
+target/
+.cache/
+.runtime/
+logs/
+backend/config/application-database.yml
+
