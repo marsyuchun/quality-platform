@@ -11,6 +11,8 @@ import org.springframework.beans.factory.annotation.*;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.quartz.Scheduler;
 import org.quartz.JobKey;
 import tools.jackson.databind.ObjectMapper;
@@ -43,21 +45,37 @@ class BusinessFlowTest {
     static final AtomicLong requirementModified=new AtomicLong(System.currentTimeMillis()-3_600_000);
     static final AtomicInteger relationCalls=new AtomicInteger();
     static final AtomicInteger projectCalls=new AtomicInteger();
+    static final AtomicReference<String> lastProjectToken = new AtomicReference<>();
+    static final AtomicBoolean malformedProjectResponse = new AtomicBoolean();
+    static final AtomicInteger feishuFieldMode = new AtomicInteger();
+    static final AtomicInteger feishuRecordCalls = new AtomicInteger();
     static final AtomicBoolean repeatProjectPage=new AtomicBoolean();
     static volatile CountDownLatch blockedProjectPage,releaseProjectPage;
     String adminId;
+    @DynamicPropertySource static void feishuEndpoint(DynamicPropertyRegistry registry) {
+        registry.add("qa.feishu.auth-endpoint", () -> fixtureAddress() + "/oauth/v3/token");
+        registry.add("qa.feishu.api-endpoint", BusinessFlowTest::fixtureAddress);
+    }
+    static String fixtureAddress() { return "http://127.0.0.1:" + fixture.getAddress().getPort(); }
+
     @BeforeAll static void fixture() throws Exception {
         fixture=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
         ObjectMapper mapper=new ObjectMapper();
         fixture.createContext("/",exchange->{
             try {
-                if(!"fixture-token".equals(exchange.getRequestHeaders().getFirst("x-yunxiao-token"))) {exchange.sendResponseHeaders(403,-1);return;}
+                String token=exchange.getRequestHeaders().getFirst("x-yunxiao-token");
+                if(!"fixture-token".equals(token)&&!"fixture-write-token".equals(token)) {exchange.sendResponseHeaders(403,-1);return;}
                 String path=exchange.getRequestURI().getPath();Object result;int total=0,page=1,size=1;
                 if(path.endsWith("projects:search")||path.endsWith("workitems:search")) {
                     @SuppressWarnings("unchecked") Map<String,Object> body=mapper.readValue(exchange.getRequestBody(),Map.class);
                     page=((Number)body.get("page")).intValue();size=((Number)body.get("perPage")).intValue();
                     List<?> items;
                     if(path.endsWith("projects:search")) {
+                        lastProjectToken.set(token);
+                        if (malformedProjectResponse.get()) {
+                            fixtureResponse(exchange, 200, "{ private-upstream-details");
+                            return;
+                        }
                         projectCalls.incrementAndGet();
                         if(page==2&&blockedProjectPage!=null) {blockedProjectPage.countDown();try{releaseProjectPage.await(10,TimeUnit.SECONDS);}catch(InterruptedException e){Thread.currentThread().interrupt();}}
                         items=repeatProjectPage.get()?List.of(project("p1","交易平台"),project("p1","交易平台"),project("p2","用户中心")):List.of(project("p1","交易平台"),project("p2","用户中心"));
@@ -81,7 +99,55 @@ class BusinessFlowTest {
                 else {exchange.sendResponseHeaders(404,-1);return;}
                 byte[] bytes=mapper.writeValueAsBytes(result);exchange.getResponseHeaders().add("Content-Type","application/json");exchange.sendResponseHeaders(200,bytes.length);exchange.getResponseBody().write(bytes);
             }catch(Exception e){exchange.sendResponseHeaders(500,-1);}finally{exchange.close();}
-        });fixture.start();
+        });
+        fixture.createContext("/oauth/v3/token", exchange -> {
+            var body = mapper.readTree(exchange.getRequestBody());
+            boolean valid = exchange.getRequestMethod().equals("POST")
+                && body.path("grant_type").asString().equals("client_credentials")
+                && body.path("client_id").asString().equals("cli_connector")
+                && body.path("client_secret").asString().equals("fixture-feishu-secret");
+            fixtureResponse(exchange, valid ? 200 : 400, valid
+                ? "{\"code\":0,\"access_token\":\"fixture-feishu-access\"}"
+                : "{\"code\":20002,\"error_description\":\"private upstream details\"}");
+        });
+        fixture.createContext("/open-apis/", exchange -> {
+            String path = exchange.getRequestURI().getPath();
+            if (!"Bearer fixture-feishu-access".equals(exchange.getRequestHeaders().getFirst("Authorization"))) {
+                fixtureResponse(exchange, 403, "{}");
+            } else if (path.equals("/open-apis/sheets/v3/spreadsheets/book123/sheets/sheet123")) {
+                fixtureResponse(exchange, 200, "{\"code\":0,\"data\":{\"sheet\":{\"sheet_id\":\"sheet123\",\"title\":\"测试工作表\"}}}");
+            } else if (path.equals("/open-apis/bitable/v1/apps/base123/tables/tbl123/fields")) {
+                String query = exchange.getRequestURI().getRawQuery();
+                if (query != null && query.contains("page_size=1") && !query.contains("page_size=100")) {
+                    fixtureResponse(exchange, 200, "{\"code\":0,\"data\":{\"items\":[]}}");
+                } else if (query != null && query.contains("page_token=fields-next")) {
+                    if (feishuFieldMode.get() == 1) fixtureResponse(exchange, 403, "{}");
+                    else fixtureResponse(exchange, 200, mapper.writeValueAsString(Map.of("code", 0, "data", Map.of(
+                        "has_more", feishuFieldMode.get() == 2, "page_token", "fields-next", "total", 3,
+                        "items", List.of(Map.of("field_id", "fld2", "field_name", "状态", "type", 3,
+                            "property", Map.of("options", List.of(Map.of("name", "进行中")))),
+                            Map.of("field_id", "fld3", "field_name", "计算结果", "type", 20))))));
+                } else {
+                    fixtureResponse(exchange, 200, mapper.writeValueAsString(Map.of("code", 0, "data", Map.of(
+                        "has_more", true, "page_token", "fields-next", "total", 3,
+                        "items", List.of(Map.of("field_id", "fld1", "field_name",
+                            feishuFieldMode.get() == 3 ? "需求标题" : "需求名称", "type", 1))))));
+                }
+            } else if (path.contains("/records")) {
+                feishuRecordCalls.incrementAndGet();
+                fixtureResponse(exchange, 403, "{}");
+            } else {
+                fixtureResponse(exchange, 200, "{\"code\":1254040,\"msg\":\"private upstream details\"}");
+            }
+        });
+        fixture.start();
+    }
+    static void fixtureResponse(com.sun.net.httpserver.HttpExchange exchange, int status, String body) throws java.io.IOException {
+        try (exchange) {
+            byte[] bytes = body.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(status, bytes.length);
+            exchange.getResponseBody().write(bytes);
+        }
     }
     @AfterAll static void stopFixture(){fixture.stop(0);}
     static Map<String,Object> project(String id,String name){return Map.of("id",id,"name",name,"customCode",id.toUpperCase(),"gmtModified","1700000000000","status",Map.of("name","进行中"));}
@@ -159,6 +225,11 @@ class BusinessFlowTest {
         assertFalse(str(db.require("SELECT * FROM qd_user WHERE id=?",userId),"passwordHash").contains(str(created,"temporaryPassword")));
         db.update("UPDATE qd_user SET must_change_password=FALSE WHERE id=?",userId);var user=new Client();user.login("tester",str(created,"temporaryPassword"));
         assertEquals(1,num(user.call("GET","/projects",null,200),"total"));user.call("GET","/source",null,403);user.call("POST","/jobs/requirements/run",Map.of(),403);
+        user.call("GET","/connectors/feishu-read",null,403);
+        user.call("PUT","/connectors/yunxiao-write",Map.of("sourceId",p1,"token","ignored","revision",0),403);
+        user.call("GET","/connector-mappings/yunxiao",null,403);
+        user.call("GET","/connectors/feishu/requirement-mapping",null,403);
+        user.call("POST","/connectors/feishu/requirement-mapping/schema",null,403);
         String deniedRequirement=str(db.require("SELECT id FROM qd_workitem WHERE project_id=?",p2),"id");user.call("GET","/requirements/"+deniedRequirement,null,404);
         var visible=user.call("GET","/runs/"+selected.get("id"),null,200);assertFalse(visible.containsKey("configSnapshot"));
         @SuppressWarnings("unchecked") Map<String,Object> visibleProjects=(Map<String,Object>)visible.get("projects");assertEquals(1,num(visibleProjects,"total"));
@@ -241,7 +312,149 @@ class BusinessFlowTest {
         client.call("PUT","/source",Map.of("edition","REGION","baseUrl","https://instance.example.invalid","organizationId","","token",""),400);
         assertEquals("fixture-latest-token",sources.source().token());
     }
+    @Test @Order(8) void yunxiaoWriteCredentialIsSeparateAndBoundToTheActiveSource() throws Exception {
+        var client = admin();
+        String path = "/connectors/yunxiao-write";
+        var source = client.call("PUT", "/source", Map.of("edition", "CENTRAL", "baseUrl", fixtureAddress(),
+            "organizationId", "connector-org", "token", "fixture-token"), 200);
+        String sourceId = str(source, "id");
+        assertFalse(bool(client.call("GET", path, null, 200), "configured"));
+        client.call("PUT", path, Map.of("sourceId", "other-source", "token", "fixture-write-token", "revision", 0), 409);
+        var saved = client.call("PUT", path, Map.of("sourceId", sourceId, "token", "fixture-write-token", "revision", 0), 200);
+        assertTrue(bool(saved, "configured"));
+        assertFalse(saved.toString().contains("fixture-write-token"));
+        client.call("PUT", path, Map.of("sourceId", sourceId, "token", "stale-editor-token", "revision", 0), 409);
+        assertEquals("fixture-token", sources.source().token());
+        assertTrue(bool(client.call("POST", path + "/verify", null, 200), "verified"));
+        assertEquals("fixture-write-token", lastProjectToken.get());
+        assertFalse(bool(client.call("GET", "/source", null, 200), "verified"));
+        malformedProjectResponse.set(true);
+        try {
+            var failure = client.call("POST", path + "/verify", null, 502);
+            assertFalse(failure.toString().contains("private-upstream-details"));
+            assertFalse(bool(client.call("GET", path, null, 200), "verified"));
+        } finally {
+            malformedProjectResponse.set(false);
+        }
+        client.call("PUT", "/source", Map.of("edition", "CENTRAL", "baseUrl", fixtureAddress(),
+            "organizationId", "other-connector-org", "token", "fixture-token"), 200);
+        assertFalse(bool(client.call("GET", path, null, 200), "configured"));
+        client.call("POST", path + "/verify", null, 400);
+    }
+
+    @Test @Order(9) void feishuConnectorsValidateOnlyTheSavedTableAndHideCredentials() throws Exception {
+        var client = admin();
+        String read = "/connectors/feishu-read", write = "/connectors/feishu-write";
+        Map<String, Object> input = new HashMap<>(Map.of("appId", "cli_connector", "appSecret", "fixture-feishu-secret",
+            "tableType", "SHEET", "documentToken", "book123", "tableId", "sheet123", "revision", 0));
+        assertFalse(bool(client.call("GET", read, null, 200), "configured"));
+        var saved = client.call("PUT", read, input, 200);
+        assertTrue(bool(saved, "configured"));
+        assertFalse(saved.toString().contains("fixture-feishu-secret"));
+        assertFalse(bool(client.call("GET", write, null, 200), "configured"));
+        assertTrue(bool(client.call("POST", read + "/verify", null, 200), "verified"));
+        input.put("tableId", "stale-editor-table");
+        client.call("PUT", read, input, 409);
+        assertEquals("sheet123", client.call("GET", read, null, 200).get("tableId"));
+        input.put("revision", num(saved, "revision"));
+        input.put("appSecret", "");
+        input.put("appId", "cli_other");
+        client.call("PUT", read, input, 400);
+        input.put("appId", "cli_connector");
+        input.put("tableId", "missing");
+        assertFalse(bool(client.call("PUT", read, input, 200), "verified"));
+        var failure = client.call("POST", read + "/verify", null, 502);
+        assertFalse(failure.toString().contains("private upstream details"));
+        assertFalse(bool(client.call("GET", read, null, 200), "verified"));
+        input.putAll(Map.of("appSecret", "fixture-feishu-secret", "tableType", "BITABLE",
+            "documentToken", "base123", "tableId", "tbl123", "revision", 0));
+        client.call("PUT", write, input, 200);
+        assertTrue(bool(client.call("POST", write + "/verify", null, 200), "verified"));
+        assertEquals("missing", client.call("GET", read, null, 200).get("tableId"));
+    }
+
     void configure(Client client,String id,String mode,List<String> projects,int size) throws Exception {client.call("PUT","/jobs/"+id,Map.of("name",id,"syncMode",mode,"selectedProjects",projects,"cronExpression","0 0 * * * ?","enabled",true,"pageSize",size),200);}
+    @Test @Order(10) void connectorMappingsPersistAndRemainIsolatedByProvider() throws Exception {
+        var client = admin();
+        String yunxiao = "/connector-mappings/yunxiao", feishu = "/connector-mappings/feishu";
+        Map<String, Object> input = new HashMap<>(Map.of(
+            "name", "需求台账", "sourceObject", "云效需求", "targetObject", "飞书需求表",
+            "fields", List.of(Map.of("source", "标题", "target", "需求名称"))));
+        var created = client.call("POST", yunxiao, input, 200);
+        String mappingId = str(created, "id");
+        assertFalse(mappingId.isBlank());
+        assertEquals(List.of(created), client.call("GET", yunxiao, null, 200).get("items"));
+        assertEquals(List.of(), client.call("GET", feishu, null, 200).get("items"));
+        var outOfRange = client.call("GET", yunxiao + "?page=9", null, 200);
+        assertEquals(1, num(outOfRange, "page"));
+        assertEquals(List.of(created), outOfRange.get("items"));
+
+        input.put("revision", num(created, "revision"));
+        client.call("PUT", feishu + "/" + mappingId, input, 404);
+        input.put("fields", List.of(Map.of("source", "编号", "target", "需求编号"),
+            Map.of("source", "标题", "target", "需求编号")));
+        client.call("PUT", yunxiao + "/" + mappingId, input, 400);
+        input.put("fields", List.of(Map.of("source", "编号", "target", "需求编号")));
+        var updated = client.call("PUT", yunxiao + "/" + mappingId, input, 200);
+        assertEquals(List.of(Map.of("source", "编号", "target", "需求编号")), updated.get("fields"));
+        client.call("PUT", yunxiao + "/" + mappingId, input, 409);
+        client.call("DELETE", yunxiao + "/" + mappingId + "?revision=" + num(created, "revision"), null, 409);
+        client.call("DELETE", yunxiao + "/" + mappingId + "?revision=" + num(updated, "revision"), null, 200);
+        assertEquals(List.of(), client.call("GET", yunxiao, null, 200).get("items"));
+    }
+
+    @Test @Order(11) void feishuRequirementMappingUsesOnlySchemaAndStableFieldIds() throws Exception {
+        var client = admin();
+        String connector = "/connectors/feishu-read", mapping = "/connectors/feishu/requirement-mapping";
+        var current = client.call("GET", connector, null, 200);
+        client.call("PUT", connector, Map.of("appId", "cli_connector", "appSecret", "fixture-feishu-secret",
+            "tableType", "BITABLE", "documentToken", "base123", "tableId", "tbl123",
+            "revision", num(current, "revision")), 200);
+        int recordCalls = feishuRecordCalls.get();
+        assertFalse(bool(client.call("GET", mapping, null, 200), "loaded"));
+        var schema = client.call("POST", mapping + "/schema", null, 200);
+        assertEquals(3, ((List<?>) schema.get("targetFields")).size());
+        assertTrue(((List<?>) schema.get("sourceFields")).stream()
+            .anyMatch(field -> "subject".equals(((Map<?, ?>) field).get("key"))));
+        assertFalse(schema.containsKey("items"));
+        assertFalse(schema.toString().contains("fixture-feishu"));
+        var readOnly = ((List<?>) schema.get("targetFields")).stream()
+            .map(field -> (Map<?, ?>) field).filter(field -> "fld3".equals(field.get("fieldId"))).findFirst().orElseThrow();
+        assertEquals(false, readOnly.get("writable"));
+
+        Map<String, Object> input = new HashMap<>(Map.of("connectorKey", "feishu-read",
+            "revision", num(schema, "revision"), "schemaHash", schema.get("schemaHash"),
+            "mappings", List.of(Map.of("sourceKey", "subject", "targetFieldId", "fld1"),
+                Map.of("sourceKey", "sourceStatus", "targetFieldId", "fld2"))));
+        var saved = client.call("PUT", mapping, input, 200);
+        assertEquals(input.get("mappings"), saved.get("mappings"));
+        client.call("PUT", mapping, input, 409);
+        input.put("revision", num(saved, "revision"));
+        input.put("mappings", List.of(Map.of("sourceKey", "subject", "targetFieldId", "fld3")));
+        client.call("PUT", mapping, input, 400);
+        input.put("mappings", List.of(Map.of("sourceKey", "unknownField", "targetFieldId", "fld1")));
+        client.call("PUT", mapping, input, 400);
+        input.put("mappings", List.of(Map.of("sourceKey", "subject", "targetFieldId", "fld1"),
+            Map.of("sourceKey", "serialNumber", "targetFieldId", "fld1")));
+        client.call("PUT", mapping, input, 400);
+        assertFalse(bool(client.call("GET", mapping + "?connectorKey=feishu-write", null, 200), "loaded"));
+
+        for (int failure : List.of(1, 2)) {
+            feishuFieldMode.set(failure);
+            try {
+                client.call("POST", mapping + "/schema", null, 502);
+                assertEquals(saved.get("schemaHash"), client.call("GET", mapping, null, 200).get("schemaHash"));
+            } finally { feishuFieldMode.set(0); }
+        }
+        feishuFieldMode.set(3);
+        try {
+            var renamed = client.call("POST", mapping + "/schema", null, 200);
+            assertEquals(saved.get("mappings"), renamed.get("mappings"));
+            assertNotEquals(saved.get("schemaHash"), renamed.get("schemaHash"));
+        } finally { feishuFieldMode.set(0); }
+        assertEquals(recordCalls, feishuRecordCalls.get(), "结构映射不应请求需求记录");
+    }
+
     Map<String,Object> run(Client client,String job) throws Exception {return waitRun(firstId(client.call("POST","/jobs/"+job+"/run",Map.of(),200)));}
     String firstId(Map<String,Object> accepted){return ((List<?>)accepted.get("runIds")).get(0).toString();}
     Map<String,Object> waitRun(String id) throws Exception {long end=now()+20_000;while(now()<end){var row=db.require("SELECT * FROM qd_run WHERE id=?",id);if(!Set.of("QUEUED","RUNNING").contains(str(row,"status")))return row;Thread.sleep(100);}fail("任务未在测试时限内结束："+id);return Map.of();}

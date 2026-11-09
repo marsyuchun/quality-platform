@@ -3,6 +3,7 @@ package com.qadiamond.backend.cloud;
 import com.qadiamond.backend.core.*;
 import org.springframework.stereotype.Component;
 import org.springframework.beans.factory.annotation.Value;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.JsonNode;
 import java.net.*;
@@ -56,7 +57,14 @@ public class CloudClient {
         if(conditions!=null) body.put("conditions",conditions);return page(source,"/workitems:search",body,page,size);
     }
     private Page page(Source source,String path,Object body,int page,int size) {
-        var response=request(source,path,body);JsonNode data=json.readTree(response.body());if(!data.isArray()) throw new Problem(502,"云效分页响应格式不符合预期");
+        var response = request(source, path, body);
+        JsonNode data;
+        try {
+            data = json.readTree(response.body());
+        } catch (JacksonException e) {
+            throw new Problem(502, "云效分页响应格式不符合预期");
+        }
+        if (data == null || !data.isArray()) throw new Problem(502, "云效分页响应格式不符合预期");
         var items=new ArrayList<JsonNode>();data.forEach(items::add);
         var headers=response.headers();int totalPages=integer(headers.firstValue("x-total-pages").orElse("0"));long total=longValue(headers.firstValue("x-total").orElse("0"));
         int reportedPage=integer(headers.firstValue("x-page").orElse("0"));

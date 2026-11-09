@@ -11,7 +11,9 @@ import { useAuth } from './stores/auth'
 import { action, roleName } from './api/client'
 
 const route = useRoute(), router = useRouter(), auth = useAuth()
-const menus = computed(() => navigation.map(group => ({ ...group, children: group.children?.filter(item => auth.user?.adminFlag || !['/system/users','/system/configuration'].includes(item.path)) })))
+const menus = computed(() => navigation
+  .map(group => ({ ...group, children: group.children?.filter(item => auth.user?.adminFlag || !item.adminOnly) }))
+  .filter(group => (auth.user?.adminFlag || !group.adminOnly) && (!group.children || group.children.length > 0)))
 async function logout() { await action(async () => { await auth.logout(); await router.replace('/login') }) }
 </script>
 
@@ -23,7 +25,7 @@ async function logout() { await action(async () => { await auth.logout(); await 
       <div class="brand"><span class="brand-mark">◇</span> QA Diamond</div>
       <p class="brand-caption">研发协作平台</p>
       <nav aria-label="平台主导航">
-        <el-menu :default-active="route.path" :default-openeds="['定时任务', '系统管理']" router>
+        <el-menu :default-active="route.path" :default-openeds="['定时任务', '连接器管理', '系统管理']" router>
           <template v-for="group in menus" :key="group.title">
             <el-sub-menu v-if="group.children" :index="group.title">
               <template #title>{{ group.title }}</template>

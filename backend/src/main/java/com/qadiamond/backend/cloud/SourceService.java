@@ -15,7 +15,7 @@ public class SourceService {
     public SourceService(Db db,SecretVault vault,CloudClient client) {this.db=db;this.vault=vault;this.client=client;}
     public Map<String,Object> active() { return db.one("SELECT s.* FROM qd_source s JOIN qd_setting t ON t.setting_key='active-source' AND s.id=t.setting_value"); }
     public CloudClient.Source source() {
-        var row=active();if(row==null) throw new Problem(400,"请先在系统配置中保存云效令牌与服务接入点");
+        var row=active();if(row==null) throw new Problem(400,"请先在云效读取连接器中保存令牌与服务接入点");
         return new CloudClient.Source(str(row,"id"),str(row,"edition"),str(row,"baseUrl"),str(row,"organizationId"),num(row,"configVersion"),vault.decrypt(str(row,"credentialCipher")));
     }
     public Map<String,Object> publicConfig() {
