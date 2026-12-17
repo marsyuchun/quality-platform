@@ -1,7 +1,7 @@
 .DS_Store
 .env
 .env.*
-!.env.example
+!/.env.example
 node_modules/
 dist/
 coverage/
@@ -12,5 +12,18 @@ target/
 .cache/
 .runtime/
 logs/
-backend/config/application-database.yml
+/backend/config/application*.yml
+/backend/config/application*.yaml
+*.key
+*.pem
+*.p12
+*.pfx
+*.sql.gz
+bootstrap-admin*.json
+backend/.venv/
+__pycache__/
+.pytest_cache/
+/feature/
+/docs/
+/demo/
 

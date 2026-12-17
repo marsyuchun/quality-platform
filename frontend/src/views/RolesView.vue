@@ -1,8 +1,62 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import PageHeading from '../components/PageHeading.vue'
-import { api, action, type Row } from '../api/client'
-const roles = ref<Row[]>([])
-onMounted(() => action(async () => { roles.value = (await api.get('/roles')).data }))
+import SystemNameEditor from '../components/SystemNameEditor.vue'
+import { api, explain } from '../api/client'
+import { useAuth } from '../stores/auth'
+
+type Role = { code: string; name: string; description: string; builtIn: boolean }
+
+const auth = useAuth()
+const roles = ref<Role[]>([])
+const editing = ref<Pick<Role, 'code' | 'name'> | null>(null)
+const loading = ref(false)
+const error = ref('')
+
+async function load() {
+  loading.value = true
+  error.value = ''
+  try {
+    roles.value = (await api.get<Role[]>('/roles')).data
+  } catch (cause) {
+    error.value = explain(cause)
+  } finally {
+    loading.value = false
+  }
+}
+
+async function saved(name: string) {
+  if (auth.user && auth.user.roleCode === editing.value?.code) auth.user.roleName = name
+  editing.value = null
+  await load()
+}
+
+onMounted(load)
 </script>
-<template><PageHeading title="角色管理" section="系统管理" description="定义团队职责，独立分配系统管理与项目访问权限" /><section class="table-panel"><div class="panel-title"><h2>业务角色</h2><span class="muted">3 类固定角色</span></div><el-table :data="roles"><el-table-column label="角色名称" prop="name" width="180" /><el-table-column label="角色标识" prop="code" width="160" /><el-table-column label="能力说明" prop="description" min-width="280" /></el-table></section><div class="notice">研发、测试、产品用于区分团队职责。<small>系统管理权限单独授予，可管理用户、项目接入、云效配置和调度任务；普通用户仅能读取被授权项目的数据。</small></div></template>
+
+<template>
+  <PageHeading title="角色管理" section="系统管理" description="业务角色用于区分团队职责。部门、项目和系统管理权限在用户管理中单独分配。">
+    <el-button :loading="loading" @click="load">刷新</el-button>
+    <el-button v-if="auth.user?.adminFlag" type="primary" @click="editing = { code: '', name: '' }">新增角色</el-button>
+  </PageHeading>
+  <section class="table-panel" aria-labelledby="roles-title">
+    <div class="panel-title">
+      <h2 id="roles-title">业务角色</h2>
+      <span v-if="!error" class="muted">共 {{ roles.length }} 个角色</span>
+    </div>
+    <el-alert v-if="error" :title="error" type="error" :closable="false" />
+    <el-table v-else v-loading="loading" :data="roles" row-key="code" empty-text="暂无角色">
+      <el-table-column label="角色名称" prop="name" min-width="140" />
+      <el-table-column label="角色标识" prop="code" min-width="150" show-overflow-tooltip />
+      <el-table-column label="能力说明" prop="description" min-width="230" />
+      <el-table-column v-if="auth.user?.adminFlag" label="操作" width="128">
+        <template #default="{ row }">
+          <span v-if="row.builtIn" class="muted">内置角色</span>
+          <el-button v-else link type="primary" @click="editing = row">编辑</el-button>
+        </template>
+      </el-table-column>
+    </el-table>
+  </section>
+  <SystemNameEditor v-if="editing && auth.user?.adminFlag" resource="roles" :id="editing.code" :name="editing.name"
+    @close="editing = null" @saved="saved" />
+</template>

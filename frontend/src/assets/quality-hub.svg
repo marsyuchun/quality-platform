@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 190" fill="none" stroke-linejoin="round">
+  <defs>
+    <g id="node" stroke="#7698C5" stroke-width="1.15">
+      <path d="M-24 0v6L0 17 24 6V0" fill="#C0D5F1"/>
+      <path d="M0 11v6"/>
+      <path d="m0-11 24 11-24 11-24-11Z" fill="#F5F9FF"/>
+      <path d="m0-5 11 5-11 5-11-5Z" fill="#A7C6ED" stroke="none"/>
+    </g>
+    <g id="layer" stroke="#6389BB" stroke-width="1.2">
+      <path d="M-56 0v7L0 32 56 7V0" fill="#AECAEE"/>
+      <path d="M0 25v7"/>
+      <path d="m0-25 56 25-56 25-56-25Z" fill="#D9E8FC"/>
+    </g>
+  </defs>
+  <g stroke="#A7C0E2" stroke-width="1" opacity=".65">
+    <path d="M144 24 196 4M133 34 205 7M416 24 364 4M427 34 355 7"/>
+    <path d="M77 100 180 151 280 180 380 151 483 100M101 103 181 143 280 172 379 143 459 103"/>
+  </g>
+  <g stroke="#84A6D1" stroke-width="1.3" stroke-dasharray="4 4">
+    <path d="M280 108 87 71M280 108 280 34M280 108 473 71M280 108 136 143M280 108 424 143"/>
+  </g>
+  <use href="#node" x="87" y="68"/>
+  <use href="#node" x="280" y="38"/>
+  <use href="#node" x="473" y="68"/>
+  <use href="#node" x="136" y="139"/>
+  <use href="#node" x="424" y="139"/>
+  <g text-anchor="middle" fill="#415C82" font-family="sans-serif" font-size="13" font-weight="500">
+    <text x="87" y="45">自动化与压测</text>
+    <text x="280" y="16">Agent评测中心</text>
+    <text x="473" y="45">知识库</text>
+    <text x="136" y="177">测试工具</text>
+    <text x="424" y="177">全链路智能测试</text>
+  </g>
+  <use href="#layer" x="280" y="115"/>
+  <use href="#layer" x="280" y="100"/>
+  <use href="#layer" x="280" y="85"/>
+  <path d="m280 60 56 25-56 25-56-25Z" fill="#F6FAFF" stroke="#6389BB" stroke-width="1.2"/>
+  <path d="m280 73 26 12-26 12-26-12Z" fill="#527BB2"/>
+  <path d="m280 79 13 6-13 6-13-6Z" fill="#DCEBFF"/>
+</svg>
