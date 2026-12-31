@@ -216,3 +216,27 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# QA Diamond
+.DS_Store
+.env.*
+!/.env.example
+node_modules/
+coverage/
+.playwright-cli/
+test-results/
+.cache/
+.runtime/
+logs/
+/backend/config/application*.yml
+/backend/config/application*.yaml
+*.key
+*.pem
+*.p12
+*.pfx
+*.sql.gz
+bootstrap-admin*.json
+backend/.venv/
+/feature/
+/docs/
+/demo/

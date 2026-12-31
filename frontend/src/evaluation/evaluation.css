@@ -1,0 +1,125 @@
+.ev-workspace {
+  --ev-line: #dfe7f3;
+  --ev-muted: #617491;
+  --ev-primary: #285cd8;
+  --ev-ink: #172741;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--ev-ink);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ev-workspace :is(h2, h3, h4, p) { margin: 0; line-height: 1.6 }
+.ev-workspace h1 { margin: 0 }
+.ev-workspace h2 { font-size: 16px }
+.ev-workspace h3 { font-size: 14px }
+.ev-workspace small { display: block; color: var(--ev-muted); font-size: 12px; line-height: 1.65 }
+.ev-workspace pre { font-size: 12px; line-height: 1.6; padding: 14px; border-radius: 9px; background: #f6f8fc; white-space: pre-wrap; overflow-wrap: anywhere }
+.ev-workspace :where(select, textarea, input:not([type="checkbox"],[type="radio"],[type="file"])):not([class^="el-"]) {
+  padding: 7px 11px;
+  border-radius: 8px;
+  border: 1px solid #cfd9e8;
+  background: white;
+  color: var(--ev-ink);
+  font: inherit;
+  line-height: 1.45;
+  min-height: 36px;
+  min-width: 0;
+  max-width: 100%;
+}
+.ev-workspace textarea { resize: vertical }
+.ev-workspace :where(label) > :where(select, textarea, input:not([type="checkbox"],[type="radio"],[type="file"])) { display: block; width: 100%; margin-top: 5px }
+.ev-workspace :where(input:not([class^="el-"]), button, select, textarea, summary):focus-visible { outline: 2px solid #789cee; outline-offset: 2px }
+.ev-workspace :where(input, button, select, textarea):disabled { opacity: .62; cursor: not-allowed }
+.ev-workspace :where(input[type="checkbox"], input[type="radio"]) { accent-color: var(--ev-primary); cursor: pointer }
+.ev-workspace :where(label) { color: #394d69; line-height: 1.65; font-size: 13px; min-width: 0 }
+.ev-workspace :where(summary) { color: #36567b; cursor: pointer; font-weight: 600; font-size: 13px }
+.ev-actions, .ev-toolbar, .ev-heading { display: flex; gap: 10px; flex-wrap: wrap; align-items: center }
+.ev-toolbar, .ev-heading { margin-bottom: 16px }
+.ev-heading { justify-content: space-between; gap: 14px; margin-bottom: 22px }
+.ev-heading p { color: var(--ev-muted); font-size: 13px; margin-top: 4px }
+.ev-toolbar > :is(select, input) { max-width: min(100%, 260px) }
+.ev-push { margin-left: auto }
+.ev-toolbar:last-child { margin-bottom: 0 }
+.ev-panel { padding: 18px 20px; border-radius: 14px; border: 1px solid var(--ev-line); margin-bottom: 18px; min-width: 0; max-width: 100%; overflow-x: auto; background: #fff }
+.ev-panel:last-child { margin-bottom: 0 }
+.ev-panel h2 + p { margin-top: 6px; color: var(--ev-muted); font-size: 13px }
+.ev-panel > h2:not(:last-child) { margin-bottom: 14px }
+.ev-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start }
+.ev-grid > * { min-width: 0 }
+.ev-grid > .ev-full { grid-column: 1 / -1 }
+.ev-stack { display: flex; flex-direction: column; gap: 16px; min-width: 0 }
+.ev-help { color: #43618f; font-size: 13px; padding: 12px 15px; background: #f1f6ff; border: 1px solid #dbe7fe; border-radius: 9px; line-height: 1.7 }
+.ev-error { color: #b22c3e; font-size: 13px; padding: 10px 13px; border: 1px solid #f7d5db; border-radius: 8px; background: #ffeff3 }
+.ev-empty { text-align: center; padding: 46px 18px; color: var(--ev-muted); font-size: 14px; line-height: 1.8 }
+.ev-empty h2 { color: var(--ev-ink) }
+.ev-empty .ev-primary { margin-top: 16px }
+.ev-tag { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 6px; font-size: 12px; font-weight: 500; color: #2355bb; background: #edf3ff }
+.ev-tag:is(.ok,.success,.published) { color: #077466; background: #e3f7f2 }
+.ev-tag:is(.bad,.danger,.retired) { color: #ad354f; background: #ffedf2 }
+.ev-tag:is(.warn,.warning,.review) { color: #945609; background: #fff3df }
+.ev-tag:is(.draft,.archived,.muted) { color: #506583; background: #eef2f7 }
+.ev-primary, .ev-button, .ev-link, .ev-tabs button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none;
+  font: inherit; font-weight: 500; color: #344c6e; border: 1px solid #d3dfef; border-radius: 999px;
+  font-size: 13px; line-height: 1.5; padding: 7px 16px; background: #fff; cursor: pointer;
+}
+.ev-primary { color: white; border-color: #315cdb; background: #315cdb }
+.ev-button:not(:disabled):hover { color: var(--ev-primary); border-color: #85a8f0; background: #f7f9ff }
+.ev-primary:not(:disabled):hover { background: #214ac5; border-color: #214ac5 }
+.ev-link { color: var(--ev-primary); padding: 2px 0; border: none; background: transparent; line-height: 1.65; text-align: left }
+.ev-link:not(:disabled):hover { color: #1946a3; text-decoration: underline; text-underline-offset: 3px }
+.ev-tabs { display: flex; gap: 22px; margin-bottom: 18px; border-bottom: 1px solid var(--ev-line); overflow-x: auto; max-width: 100%; scrollbar-width: thin }
+.ev-tabs button { flex-shrink: 0; padding: 10px 2px 11px; border: 0; border-radius: 0; border-bottom: 2px solid transparent; background: none; color: #4d6584; font-size: 14px }
+.ev-tabs button.active { border-bottom-color: #295de1; color: var(--ev-primary); font-weight: 600 }
+.ev-tabs button:hover { color: var(--ev-primary) }
+.ev-table, .ev-table table { width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; overflow-wrap: normal }
+.ev-table :is(th,td) { text-align: left; padding: 12px 13px; vertical-align: middle; border-bottom: 1px solid #edf1f6; max-width: 350px; overflow-wrap: anywhere }
+.ev-table th { font-weight: 500; white-space: nowrap; color: var(--ev-muted); background: #f7f9fc }
+.ev-table tbody tr:hover { background: #f8fbff }
+.ev-table tbody tr:last-child td { border-bottom: 0 }
+.ev-table .ev-actions { gap: 9px }
+.ev-table .ev-tag, .ev-table td:last-child .ev-link { white-space: nowrap }
+.ev-scroll, div.ev-table { overflow-x: auto }
+.ev-list { margin: 0; font-size: 13px; display: grid; grid-template-columns: minmax(96px, 23%) 1fr; gap: 11px 16px }
+.ev-list dt { color: var(--ev-muted) }
+.ev-list dd { margin: 0; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap }
+.ev-workspace .el-select { min-width: 120px }
+.ev-transparent.el-overlay { background: transparent; backdrop-filter: none }
+.ev-drawer.el-drawer {
+  border-left: 1px solid #b7caeb;
+  border-top: 4px solid #3262e5;
+  box-shadow: -10px 0 28px #1532661e, -24px 0 62px #15326617, -2px 0 7px #1532660f;
+  background: white;
+}
+.ev-drawer .el-drawer__header {
+  flex: none;
+  padding: 16px 24px;
+  border-bottom: 1px solid #d5e1f7;
+  margin: 0;
+  background: linear-gradient(115deg, #eaf1ff, #f6f9ff 78%);
+  color: #172e57;
+}
+.ev-drawer .el-drawer__title { font-size: 18px; font-weight: 650; line-height: 1.55; overflow-wrap: anywhere }
+.ev-drawer .el-drawer__close-btn { border-radius: 50%; background: white; border: 1px solid #ceddf5; color: #475d81; width: 32px; height: 32px; flex-shrink: 0; display: grid; place-items: center }
+.ev-drawer .el-drawer__close-btn:hover { color: var(--ev-primary); border-color: #7499f0 }
+.ev-drawer .el-drawer__body { padding: 22px 24px; overflow: auto }
+.ev-drawer .el-drawer__footer { flex: none; padding: 14px 24px; border-top: 1px solid #dbe5f5; background: #fbfcff }
+.ev-drawer .el-drawer__footer .ev-actions { justify-content: flex-end }
+.ev-drawer-content { display: flex; flex-direction: column; gap: 16px; min-width: 0 }
+.ev-drawer-content > .ev-panel { margin: 0; padding: 14px }
+.ev-drawer-content > .ev-table { display: block; overflow-x: auto }
+@media (max-width: 680px) {
+  .ev-workspace .ev-heading { margin-bottom: 14px }
+  .ev-workspace .ev-panel { padding: 14px }
+  .ev-workspace .ev-grid { grid-template-columns: 1fr }
+  .ev-workspace .ev-push { margin-left: 0 }
+  .ev-workspace .ev-toolbar { gap: 8px }
+  .ev-workspace .ev-tabs { gap: 14px }
+  .ev-workspace .ev-table :is(th,td) { padding: 10px }
+  .ev-workspace .ev-drawer-content { gap: 14px }
+  .ev-drawer .el-drawer__header, .ev-drawer .el-drawer__footer { padding: 12px 16px }
+  .ev-drawer .el-drawer__body { padding: 16px }
+  .ev-workspace .ev-toolbar > :is(label, input, select) { max-width: 100%; width: 100% }
+  .ev-workspace .ev-grid > label { width: 100% }
+}

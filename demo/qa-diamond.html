@@ -1,0 +1,431 @@
+<div id="qa-diamond-prototype" aria-label="QA Diamond 研发协作平台演示原型">
+  <style>
+    #qa-diamond-prototype{--qd-bg:light-dark(#f4f7fa,#151d23);--qd-panel:light-dark(#fff,#202b33);--qd-nav:light-dark(#f8fafc,#1b252d);--qd-ink:light-dark(#24323e,#e5edf2);--qd-muted:light-dark(#63778d,#afc0d0);--qd-line:light-dark(#dce5ee,#374652);--qd-primary:light-dark(#107b94,#8cd5e5);--qd-onprimary:light-dark(#fff,#123440);--qd-soft:light-dark(#eaf4f7,#223f49);--qd-side:light-dark(#223238,#1b2a30);--qd-side-ink:light-dark(#adbdc5,#b0c1c9);--qd-side-strong:light-dark(#f2f7f9,#f2f7f9);--qd-side-active:light-dark(#31464e,#30454d);--qd-side-line:light-dark(#ffffff14,#ffffff14);--qd-success:light-dark(#157452,#8cdbba);--qd-success-bg:light-dark(#eaf7f1,#233b34);--qd-warn:light-dark(#946519,#e8c17a);--qd-warn-bg:light-dark(#fff5e3,#403524);--qd-danger:light-dark(#b8444c,#ffacb3);--qd-danger-bg:light-dark(#fff0f1,#422c35);font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:var(--qd-ink);background:var(--qd-bg);border:1px solid var(--qd-line);border-radius:12px;position:relative;isolation:isolate;overflow:clip}
+    #qa-diamond-prototype *{box-sizing:border-box}
+    #qa-diamond-prototype button,#qa-diamond-prototype input,#qa-diamond-prototype select{font:inherit}
+    #qa-diamond-prototype button{cursor:var(--cursor-interaction,pointer)}
+    #qa-diamond-prototype button:disabled{cursor:default;opacity:.46}
+    #qa-diamond-prototype button:focus-visible,#qa-diamond-prototype input:focus-visible,#qa-diamond-prototype select:focus-visible{outline:2px solid var(--qd-primary);outline-offset:3px}
+    #qa-diamond-prototype [hidden]{display:none!important}
+    #qa-diamond-prototype .qd-shell{display:grid;grid-template-columns:218px minmax(0,1fr)}
+    #qa-diamond-prototype .qd-sidebar{display:flex;flex-direction:column;min-width:0;background:var(--qd-side);color:var(--qd-side-ink);padding:0 12px}
+    #qa-diamond-prototype .qd-sidebrand{padding:24px 12px 20px;border-bottom:1px solid var(--qd-side-line);margin-bottom:14px}
+    #qa-diamond-prototype .qd-brand{display:flex;align-items:center;gap:9px;font-size:16px;font-weight:500;letter-spacing:.2px;color:var(--qd-side-strong)}
+    #qa-diamond-prototype .qd-logo{display:grid;place-items:center;width:28px;height:28px;background:var(--qd-side-active);color:var(--qd-side-strong);border:1px solid var(--qd-side-line);border-radius:7px;font-size:19px;flex:none}
+    #qa-diamond-prototype .qd-brandcaption{font-size:11px;color:var(--qd-side-ink);margin-top:9px;letter-spacing:.8px}
+    #qa-diamond-prototype .qd-group{margin-bottom:9px}
+    #qa-diamond-prototype .qd-groupbutton,#qa-diamond-prototype .qd-nav.qd-mainnav{background:transparent;border:0;display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;width:100%;border-radius:7px;padding:12px 13px;color:var(--qd-side-ink);font-size:14px;margin:3px 0}
+    #qa-diamond-prototype .qd-groupbutton.qd-parent-active{color:var(--qd-side-strong)}
+    #qa-diamond-prototype .qd-chevron{font-size:15px;line-height:1;opacity:.8}
+    #qa-diamond-prototype .qd-children{padding:2px 0 4px}
+    #qa-diamond-prototype .qd-nav{background:transparent;border:0;display:block;text-align:left;width:100%;border-radius:7px;padding:11px 13px;color:var(--qd-side-ink);font-size:13px;margin:3px 0}
+    #qa-diamond-prototype .qd-nav.qd-sub{padding-left:34px}
+    #qa-diamond-prototype .qd-nav[aria-current="page"],#qa-diamond-prototype .qd-nav.qd-mainnav[aria-current="page"]{background:var(--qd-side-active);color:var(--qd-side-strong);font-weight:500}
+    #qa-diamond-prototype .qd-nav:hover,#qa-diamond-prototype .qd-groupbutton:hover{background:var(--qd-side-active);color:var(--qd-side-strong)}
+    #qa-diamond-prototype .qd-sidefooter{margin-top:auto;padding:24px 11px 20px}
+    #qa-diamond-prototype .qd-environment{font-size:11px;color:var(--qd-side-ink);padding-bottom:16px;border-bottom:1px solid var(--qd-side-line)}
+    #qa-diamond-prototype .qd-profile{padding-top:17px;color:var(--qd-side-strong);font-size:13px}
+    #qa-diamond-prototype .qd-profile span{display:block;color:var(--qd-side-ink);font-size:11px;margin-top:3px}
+    #qa-diamond-prototype .qd-main{min-width:0;padding:28px}
+    #qa-diamond-prototype .qd-breadcrumb{font-size:12px;color:var(--qd-muted);margin-bottom:14px}
+    #qa-diamond-prototype .qd-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:22px;flex-wrap:wrap}
+    #qa-diamond-prototype .qd-title{font-size:25px;line-height:1.4;margin:0 0 6px;font-weight:600;letter-spacing:-.5px}
+    #qa-diamond-prototype .qd-muted{color:var(--qd-muted);font-size:12px}
+    #qa-diamond-prototype .qd-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+    #qa-diamond-prototype .qd-button{border:1px solid var(--qd-line);border-radius:7px;background:var(--qd-panel);color:var(--qd-ink);padding:7px 12px;white-space:nowrap;font-size:12px}
+    #qa-diamond-prototype .qd-button.qd-primary{background:var(--qd-primary);border-color:var(--qd-primary);color:var(--qd-onprimary)}
+    #qa-diamond-prototype .qd-button.qd-danger{color:var(--qd-danger);border-color:var(--qd-danger)}
+    #qa-diamond-prototype .qd-link{padding:3px 0;border:0;background:transparent;color:var(--qd-primary);font-size:12px;white-space:nowrap;text-align:left}
+    #qa-diamond-prototype .qd-link.qd-danger{color:var(--qd-danger)}
+    #qa-diamond-prototype .qd-badge{display:inline-flex;align-items:center;gap:5px;border-radius:5px;background:var(--qd-soft);color:var(--qd-primary);padding:2px 7px;font-size:11px;white-space:nowrap;font-weight:400}
+    #qa-diamond-prototype .qd-badge.qd-good{background:var(--qd-success-bg);color:var(--qd-success)}
+    #qa-diamond-prototype .qd-badge.qd-warn{background:var(--qd-warn-bg);color:var(--qd-warn)}
+    #qa-diamond-prototype .qd-badge.qd-off{background:var(--qd-danger-bg);color:var(--qd-danger)}
+    #qa-diamond-prototype .qd-connection{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--qd-panel);padding:13px 16px;border:1px solid var(--qd-line);border-radius:9px;margin-bottom:18px;flex-wrap:wrap}
+    #qa-diamond-prototype .qd-connectionmain{display:flex;align-items:center;gap:9px;flex-wrap:wrap;font-size:12px}
+    #qa-diamond-prototype .qd-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:20px}
+    #qa-diamond-prototype .qd-step{background:var(--qd-panel);border:1px solid var(--qd-line);border-radius:9px;padding:13px;min-width:0}
+    #qa-diamond-prototype .qd-step.qd-complete{border-color:var(--qd-success)}
+    #qa-diamond-prototype .qd-stephead{display:flex;justify-content:space-between;gap:5px;align-items:center;font-size:11px;color:var(--qd-muted);margin-bottom:10px}
+    #qa-diamond-prototype .qd-stepname{font-size:13px;font-weight:500;margin-bottom:4px}
+    #qa-diamond-prototype .qd-step .qd-button{margin-top:12px;width:100%;padding:5px 4px}
+    #qa-diamond-prototype .qd-panel{background:var(--qd-panel);border:1px solid var(--qd-line);border-radius:9px;margin-bottom:16px;min-width:0}
+    #qa-diamond-prototype .qd-panelhead{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px 17px;border-bottom:1px solid var(--qd-line);flex-wrap:wrap;font-weight:500;font-size:13px}
+    #qa-diamond-prototype .qd-panelbody{padding:17px}
+    #qa-diamond-prototype .qd-tablewrap{overflow-x:auto;border-radius:0 0 9px 9px}
+    #qa-diamond-prototype table{width:100%;border-collapse:collapse;text-align:left;font-size:12px;background:var(--qd-panel)}
+    #qa-diamond-prototype th{font-weight:400;color:var(--qd-muted);background:var(--qd-nav);font-size:11px;white-space:nowrap}
+    #qa-diamond-prototype th,#qa-diamond-prototype td{padding:12px 16px;border-bottom:1px solid var(--qd-line);vertical-align:middle}
+    #qa-diamond-prototype tr:last-child td{border-bottom:0}
+    #qa-diamond-prototype .qd-cellsub{display:block;font-size:11px;color:var(--qd-muted);margin-top:3px}
+    #qa-diamond-prototype .qd-inlineactions{display:flex;gap:12px;flex-wrap:wrap}
+    #qa-diamond-prototype .qd-empty{padding:36px 20px;text-align:center;color:var(--qd-muted);font-size:12px}
+    #qa-diamond-prototype .qd-empty strong{display:block;color:var(--qd-ink);font-size:14px;font-weight:500;margin-bottom:7px}
+    #qa-diamond-prototype .qd-empty .qd-button{margin-top:16px}
+    #qa-diamond-prototype .qd-select,#qa-diamond-prototype .qd-input{color:var(--qd-ink);background:var(--qd-panel);border:1px solid var(--qd-line);border-radius:6px;padding:8px 10px;max-width:100%;min-width:0;width:100%;font-size:12px}
+    #qa-diamond-prototype .qd-select.qd-inline{width:auto;max-width:235px;padding:6px 9px}
+    #qa-diamond-prototype .qd-form{display:grid;gap:17px;max-width:560px}
+    #qa-diamond-prototype .qd-field{display:grid;gap:6px;font-size:12px}
+    #qa-diamond-prototype .qd-field span{font-weight:500}
+    #qa-diamond-prototype .qd-formrow{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+    #qa-diamond-prototype .qd-check{display:flex;align-items:center;gap:8px;font-size:12px}
+    #qa-diamond-prototype .qd-check input{accent-color:var(--qd-primary)}
+    #qa-diamond-prototype .qd-notice{background:var(--qd-soft);color:var(--qd-primary);font-size:12px;border-radius:7px;padding:10px 12px;margin-bottom:17px}
+    #qa-diamond-prototype .qd-definition{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin:0}
+    #qa-diamond-prototype .qd-definition dt{font-size:11px;color:var(--qd-muted);margin-bottom:3px}
+    #qa-diamond-prototype .qd-definition dd{font-size:13px;margin:0;overflow-wrap:anywhere}
+    #qa-diamond-prototype .qd-titlelink{font-size:12px;white-space:normal}
+    #qa-diamond-prototype .qd-tabs{display:flex;gap:22px;border-bottom:1px solid var(--qd-line);margin-bottom:20px}
+    #qa-diamond-prototype .qd-tab{border:0;background:none;color:var(--qd-primary);border-bottom:2px solid var(--qd-primary);padding:8px 0;font-size:13px}
+    #qa-diamond-prototype .qd-feedback{color:var(--qd-success);font-size:12px;min-height:22px;padding-top:3px;overflow-wrap:anywhere}
+    #qa-diamond-prototype .qd-feedback:empty{display:none}
+    #qa-diamond-prototype .qd-modalhost:empty{display:none}
+    #qa-diamond-prototype .qd-modalhost{position:absolute;inset:0;z-index:10;background:light-dark(#23324c45,#0009);display:flex;align-items:flex-start;justify-content:center;padding:70px 20px 24px}
+    #qa-diamond-prototype .qd-dialog{width:460px;max-width:100%;background:var(--qd-panel);border:1px solid var(--qd-line);border-radius:12px;box-shadow:0 16px 50px light-dark(#25304b26,#0006);padding:23px}
+    #qa-diamond-prototype .qd-dialog.qd-wide{width:920px}
+    #qa-diamond-prototype .qd-modechoices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0}
+    #qa-diamond-prototype .qd-modechoice{display:block;border:1px solid var(--qd-line);padding:12px;border-radius:8px;font-size:12px;background:var(--qd-panel)}
+    #qa-diamond-prototype .qd-modechoice:has(input:checked){border-color:var(--qd-primary);background:var(--qd-soft)}
+    #qa-diamond-prototype .qd-modechoice input{accent-color:var(--qd-primary);margin-right:6px}
+    #qa-diamond-prototype .qd-modechoice small{display:block;margin-top:7px;color:var(--qd-muted);font-size:11px}
+    #qa-diamond-prototype .qd-projectchoices{display:flex;gap:16px;flex-wrap:wrap;margin:12px 0}
+    #qa-diamond-prototype .qd-pagination{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:10px;padding:12px 16px;border-top:1px solid var(--qd-line);font-size:12px;color:var(--qd-muted)}
+    #qa-diamond-prototype .qd-runlayout{display:grid;grid-template-columns:190px minmax(0,1fr);gap:20px}
+    #qa-diamond-prototype .qd-runlist{border-right:1px solid var(--qd-line);padding-right:14px}
+    #qa-diamond-prototype .qd-runitem{display:block;text-align:left;width:100%;border:0;border-radius:7px;background:transparent;color:var(--qd-ink);padding:11px;margin-bottom:6px;font-size:12px}
+    #qa-diamond-prototype .qd-runitem[aria-pressed="true"]{background:var(--qd-soft);color:var(--qd-primary)}
+    #qa-diamond-prototype .qd-runcontent{min-width:0}
+    #qa-diamond-prototype .qd-runmetrics{display:flex;gap:20px;flex-wrap:wrap;padding:14px 0;font-size:12px}
+    #qa-diamond-prototype .qd-code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;white-space:nowrap}
+    @media(max-width:680px){#qa-diamond-prototype .qd-modechoices{grid-template-columns:1fr}#qa-diamond-prototype .qd-runlayout{grid-template-columns:1fr}#qa-diamond-prototype .qd-runlist{border-right:0;border-bottom:1px solid var(--qd-line);padding:0;display:flex;flex-wrap:wrap;gap:5px}#qa-diamond-prototype .qd-runitem{width:auto}}
+    #qa-diamond-prototype .qd-dialogtitle{font-size:18px;font-weight:500;margin:0 0 18px}
+    #qa-diamond-prototype .qd-dialogfooter{display:flex;justify-content:flex-end;gap:9px;margin-top:22px;flex-wrap:wrap}
+    #qa-diamond-prototype .qd-error{color:var(--qd-danger);font-size:12px;margin-top:12px}
+    #qa-diamond-prototype .qd-error:empty{display:none}
+    #qa-diamond-prototype .qd-roles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:18px}
+    #qa-diamond-prototype .qd-role{padding:17px;background:var(--qd-panel);border:1px solid var(--qd-line);border-radius:9px}
+    #qa-diamond-prototype .qd-role strong{font-weight:500;display:block;margin-bottom:5px}
+    #qa-diamond-prototype .qd-footnote{font-size:11px;color:var(--qd-muted);margin:14px 0 0;overflow-wrap:anywhere}
+    @media(max-width:850px){#qa-diamond-prototype .qd-shell{grid-template-columns:178px minmax(0,1fr)}#qa-diamond-prototype .qd-sidebrand{padding:22px 8px 18px}#qa-diamond-prototype .qd-brand{font-size:14px}#qa-diamond-prototype .qd-main{padding:22px 18px}#qa-diamond-prototype .qd-steps{grid-template-columns:repeat(2,minmax(0,1fr))}#qa-diamond-prototype .qd-step .qd-button{width:auto;padding:5px 11px}#qa-diamond-prototype th,#qa-diamond-prototype td{padding:11px 13px}}
+    @media(max-width:560px){#qa-diamond-prototype .qd-shell{grid-template-columns:112px minmax(0,1fr)}#qa-diamond-prototype .qd-sidebar{padding:0 6px}#qa-diamond-prototype .qd-sidebrand{padding:18px 6px 14px}#qa-diamond-prototype .qd-brand{font-size:12px;flex-direction:column;align-items:flex-start;gap:7px}#qa-diamond-prototype .qd-brandcaption{display:none}#qa-diamond-prototype .qd-groupbutton,#qa-diamond-prototype .qd-nav.qd-mainnav{font-size:11px;padding:10px 7px;gap:3px}#qa-diamond-prototype .qd-nav,#qa-diamond-prototype .qd-nav.qd-sub{padding:10px 7px;font-size:11px}#qa-diamond-prototype .qd-nav.qd-sub{padding-left:17px}#qa-diamond-prototype .qd-sidefooter{padding:24px 6px 18px}#qa-diamond-prototype .qd-title{font-size:21px}#qa-diamond-prototype .qd-main{padding:20px 10px}#qa-diamond-prototype .qd-steps{grid-template-columns:1fr}#qa-diamond-prototype .qd-connection{padding:12px}#qa-diamond-prototype .qd-panelhead{padding:12px}#qa-diamond-prototype .qd-roles{grid-template-columns:1fr}#qa-diamond-prototype .qd-role{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}#qa-diamond-prototype .qd-formrow,#qa-diamond-prototype .qd-definition{grid-template-columns:1fr}#qa-diamond-prototype .qd-modalhost{padding:28px 12px}#qa-diamond-prototype .qd-dialog{padding:18px}}
+    @media(pointer:coarse){#qa-diamond-prototype button,#qa-diamond-prototype select{min-height:44px}#qa-diamond-prototype input{font-size:16px}}
+  </style>
+  <div class="qd-shell">
+    <aside class="qd-sidebar">
+      <div class="qd-sidebrand"><div class="qd-brand"><span class="qd-logo" aria-hidden="true">◇</span><span>QA Diamond</span></div><div class="qd-brandcaption">研发协作平台</div></div>
+      <nav aria-label="平台左侧主导航">
+        <div class="qd-group">
+          <button type="button" class="qd-groupbutton cursor-interaction" data-toggle-group="pipeline" aria-expanded="false" aria-controls="qd-pipeline-menu"><span>流水线管理</span><span class="qd-chevron" aria-hidden="true">›</span></button>
+          <div class="qd-children" id="qd-pipeline-menu" data-children="pipeline" hidden>
+            <button type="button" class="qd-nav qd-sub cursor-interaction" data-page="my-pipelines">我的任务</button>
+            <button type="button" class="qd-nav qd-sub cursor-interaction" data-page="team-pipelines">团队任务</button>
+          </div>
+        </div>
+        <div class="qd-group"><button type="button" class="qd-nav qd-mainnav cursor-interaction" data-page="apps"><span>应用管理</span><span class="qd-chevron" aria-hidden="true">›</span></button></div>
+        <div class="qd-group"><button type="button" class="qd-nav qd-mainnav cursor-interaction" data-page="requirements"><span>需求管理</span><span class="qd-chevron" aria-hidden="true">›</span></button></div>
+        <div class="qd-group"><button type="button" class="qd-nav qd-mainnav cursor-interaction" data-page="bugs"><span>缺陷管理</span><span class="qd-chevron" aria-hidden="true">›</span></button></div>
+        <div class="qd-group">
+          <button type="button" class="qd-groupbutton qd-parent-active cursor-interaction" data-toggle-group="schedule" aria-expanded="true" aria-controls="qd-schedule-menu"><span>定时任务</span><span class="qd-chevron" aria-hidden="true">⌄</span></button>
+          <div class="qd-children" id="qd-schedule-menu" data-children="schedule"><button type="button" class="qd-nav qd-sub cursor-interaction" data-page="sync" aria-current="page">云效任务</button></div>
+        </div>
+        <div class="qd-group">
+          <button type="button" class="qd-groupbutton cursor-interaction" data-toggle-group="system" aria-expanded="true" aria-controls="qd-system-menu"><span>系统管理</span><span class="qd-chevron" aria-hidden="true">⌄</span></button>
+          <div class="qd-children" id="qd-system-menu" data-children="system">
+            <button type="button" class="qd-nav qd-sub cursor-interaction" data-page="projects">项目管理</button>
+            <button type="button" class="qd-nav qd-sub cursor-interaction" data-page="users">用户管理</button>
+            <button type="button" class="qd-nav qd-sub cursor-interaction" data-page="roles">角色管理</button>
+            <button type="button" class="qd-nav qd-sub cursor-interaction" data-page="config">系统配置</button>
+          </div>
+        </div>
+      </nav>
+      <div class="qd-sidefooter"><div class="qd-environment">演示环境 · 模拟数据</div><div class="qd-profile">李明<span>研发 · 系统管理权限</span></div></div>
+    </aside>
+    <main class="qd-main" id="qd-main"></main>
+  </div>
+  <div id="qd-modal" class="qd-modalhost"></div>
+  <script>
+  (() => {
+    const root = document.getElementById('qa-diamond-prototype');
+    const main = root.querySelector('#qd-main');
+    const modal = root.querySelector('#qd-modal');
+    const projects = [{id:'trade',name:'交易平台',code:'TRADE'},{id:'identity',name:'用户中心',code:'USER'},{id:'data',name:'数据服务',code:'DATA'}];
+    const requirements = [
+      {id:'r1',project:'trade',code:'TRADE-128',title:'订单列表支持多条件筛选',status:'开发中',owner:'王晨',tasks:[['TRADE-131','订单查询接口与索引优化','开发中','王晨','子项'],['TRADE-132','筛选表单与列表联调','待处理','李明','子项']],bugs:[['TRADE-145','跨日筛选遗漏边界订单','待修复','王晨','关联']]},
+      {id:'r2',project:'trade',code:'TRADE-129',title:'退款流程增加审批记录',status:'测试中',owner:'陈悦',tasks:[['TRADE-133','退款审批记录展示','已完成','王晨','子项']],bugs:[]},
+      {id:'r3',project:'identity',code:'USER-76',title:'统一登录支持设备会话管理',status:'开发中',owner:'李明',tasks:[['USER-81','设备会话查询与退出','开发中','李明','子项'],['USER-82','编写会话管理测试场景','待处理','陈悦','关联']],bugs:[['USER-86','退出设备后旧会话未失效','待修复','李明','关联']]},
+      {id:'r4',project:'identity',code:'USER-77',title:'个人资料支持修改头像',status:'待评审',owner:'赵宁',tasks:[],bugs:[]},
+      {id:'r5',project:'data',code:'DATA-32',title:'经营日报支持按组织汇总',status:'测试中',owner:'赵宁',tasks:[['DATA-35','日报聚合逻辑调整','已完成','王晨','子项']],bugs:[['DATA-40','空组织汇总结果显示异常','验证中','王晨','关联']]}
+    ];
+    const roles = ['研发','测试','产品'];
+    const pageNames = {sync:'云效任务',projects:'项目管理',requirements:'需求管理',users:'用户管理',roles:'角色管理',config:'系统配置','my-pipelines':'我的任务','team-pipelines':'团队任务',apps:'应用管理',bugs:'缺陷管理'};
+    const initialSync = () => Object.fromEntries(projects.map(p => [p.id,{req:false,task:false,bug:false}]));
+    const state = {page:'sync',scope:'all',expanded:{pipeline:false,schedule:true,system:true},detail:null,discovered:false,sync:initialSync(),itemSync:{},batch:0,logs:[],feedback:'',modal:null,config:{version:'central',domain:'https://yunxiao.example.invalid',org:'demo-organization',credential:true,verified:true},schedule:{enabled:false,minutes:'30',scope:'all'},users:[{id:1,name:'李明',account:'liming',role:'研发',active:true,admin:true,reset:false},{id:2,name:'王晨',account:'wangchen',role:'研发',active:true,admin:false,reset:false},{id:3,name:'陈悦',account:'chenyue',role:'测试',active:true,admin:false,reset:false},{id:4,name:'赵宁',account:'zhaoning',role:'产品',active:true,admin:false,reset:false}]};
+    state.onboarded=Object.fromEntries(projects.map(p=>[p.id,false]));
+    state.projectStatus={trade:'进行中',identity:'筹备中',data:'进行中'};
+    state.cursors={};state.runs=[];state.projectPage=1;state.deltaTick=0;
+    state.jobs=[
+      {id:'discover',name:'云效项目发现',kind:'project',mode:'all',projects:[],cron:'0 0 * * * ?',enabled:true,pageSize:200},
+      {id:'requirements',name:'需求变更同步',kind:'req',mode:'incremental',projects:[],cron:'0 0 * * * ?',enabled:true,pageSize:200},
+      {id:'relations',name:'关联任务与缺陷同步',kind:'relations',mode:'incremental',projects:[],cron:'0 0 * * * ?',enabled:true,pageSize:200}
+    ];
+    const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const projectName = id => projects.find(p => p.id === id)?.name || '';
+    const selected = () => state.scope === 'all' ? projects : projects.filter(p => p.id === state.scope);
+    const relationDone = (r,kind) => state.sync[r.project][kind] || Boolean(state.itemSync[r.id]?.[kind]);
+    const button = (label,action,cls='',attrs='') => `<button type="button" class="qd-button cursor-interaction ${cls}" data-action="${action}" ${attrs}>${label}</button>`;
+    const link = (label,action,attrs='',cls='') => `<button type="button" class="qd-link cursor-interaction ${cls}" data-action="${action}" ${attrs}>${label}</button>`;
+    const badge = (text,cls='') => `<span class="qd-badge ${cls}">${esc(text)}</span>`;
+    const empty = (title,detail,action='') => `<div class="qd-empty"><strong>${title}</strong>${detail}${action}</div>`;
+    const table = (heads,rows) => `<div class="qd-tablewrap"><table><thead><tr>${heads.map(h => `<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+    const panel = (title,body,action='') => `<section class="qd-panel"><div class="qd-panelhead"><span>${title}</span>${action}</div>${body}</section>`;
+    const projectOptions = value => `<option value="all" ${value === 'all'?'selected':''}>全部可访问项目</option>${projects.map(p => `<option value="${p.id}" ${value === p.id?'selected':''}>${p.name}</option>`).join('')}`;
+    const scopePicker = () => `<label class="qd-muted">执行 / 查看范围 <select class="qd-select qd-inline" aria-label="项目范围" data-field="scope">${projectOptions(state.scope)}</select></label>`;
+    function persist() {
+      if (window.openai?.setWidgetState) window.openai.setWidgetState({modelContent:{page:pageNames[state.page],project:state.scope === 'all'?'全部项目':projectName(state.scope)},privateContent:{page:state.page,scope:state.scope,expanded:{...state.expanded}}}).catch(() => {});
+    }
+    function restore(saved) {
+      const ui = saved?.privateContent;
+      if (!ui) return;
+      if (Object.hasOwn(pageNames,ui.page)) state.page = ui.page;
+      if (ui.scope === 'all' || projects.some(p => p.id === ui.scope)) state.scope = ui.scope;
+      for(const group of Object.keys(state.expanded)){if(typeof ui.expanded?.[group]==='boolean')state.expanded[group]=ui.expanded[group];}
+    }
+    restore(window.openai?.widgetState);
+    window.addEventListener('openai:set_globals',e => { if(e.detail?.globals?.widgetState){restore(e.detail.globals.widgetState);state.detail=null;render();} });
+    function title(subtitle,actions='') {
+      const group = ['projects','users','roles','config'].includes(state.page)?'系统管理':state.page==='sync'?'定时任务':['my-pipelines','team-pipelines'].includes(state.page)?'流水线管理':'研发协作';
+      return `<div class="qd-breadcrumb">${group} / ${pageNames[state.page]}</div><div class="qd-heading"><div><h1 class="qd-title">${pageNames[state.page]}</h1><div class="qd-muted">${subtitle}</div></div><div class="qd-actions">${actions}</div></div>`;
+    }
+    const onboarded = () => state.discovered?projects.filter(p=>state.onboarded[p.id]):[];
+    const modeName = m => ({project:'选择项目同步',full:'全量同步',incremental:'增量同步',all:'项目发现'}[m]||m);
+    const jobRange = j => j.kind==='project'?'Token 可访问项目':j.mode==='project'?(j.projects.length?j.projects.map(projectName).join('、'):'尚未选择项目'):'全部接入项目';
+    const sampleTime = n => `2026-10-22 09:${String(Math.floor(n/60)).padStart(2,'0')}:${String(n%60).padStart(2,'0')}`;
+    function cronError(value) {
+      const f=value.trim().split(/\s+/);
+      if(f.length!==6)return '请填写六字段 Cron：秒 分 时 日 月 周。';
+      if(!f.every(x=>/^[0-9*?,/\-LW#]+$/.test(x)))return '表达式包含不支持的字符。';
+      if(f[3]!=='?'&&f[5]!=='?')return '日期与星期需至少一项使用 ?。';
+      return '';
+    }
+    function projectsPage() {
+      const body=!state.discovered?empty('暂无云效项目','到云效任务通过 Token 获取项目后，将自动显示在这里。',button('前往获取项目','goto-sync','qd-primary')):table(['项目 / 编号','云效状态','是否接入流水线','最近同步','操作'],projects.map(p=>`<tr><td>${p.name}<span class="qd-cellsub">${p.code} · 云效项目</span></td><td>${badge(state.projectStatus[p.id])}</td><td><label class="qd-check"><input type="checkbox" data-field="onboard" data-id="${p.id}" ${state.onboarded[p.id]?'checked':''}>${state.onboarded[p.id]?'是 · 已接入':'否 · 未接入'}</label></td><td>10-22 09:00<span class="qd-cellsub">演示时间</span></td><td>${link('查看需求','project-requirements',`data-id="${p.id}" ${state.sync[p.id].req?'':'disabled'}`)}</td></tr>`))+`<div class="qd-pagination"><span>共 ${projects.length} 条</span><span>每页 20 条</span>${button('上一页','no-op','','disabled')}<span>1 / 1</span>${button('下一页','no-op','','disabled')}</div>`;
+      return title('云效项目目录 · 接入状态由平台维护',button('前往云效任务','goto-sync'))+`<div class="qd-notice">新获取项目默认不接入流水线。只有勾选接入的项目，才会进入需求与关联数据同步范围。</div>`+panel(`同步项目${state.discovered?' · '+projects.length+' 个，已接入 '+onboarded().length+' 个':''}`,body);
+    }
+    function syncPage() {
+      const action=button('执行一次扫描','scan-once','',!state.config.verified?'disabled':'')+button('通过 Token 获取项目','discover-projects','qd-primary',!state.config.verified?'disabled':'');
+      const connection=`<div class="qd-connection"><div class="qd-connectionmain"><strong>阿里云效</strong>${badge(state.config.verified?'示例配置可用':'待模拟校验',state.config.verified?'qd-good':'qd-warn')}<span class="qd-muted">已获取 ${state.discovered?projects.length:0} 个项目 · 已接入 ${onboarded().length} 个</span></div>${link('项目管理 →','goto-projects')}</div>`;
+      const jobs=table(['任务','同步方式 / 范围','Cron / 时区','调度','操作'],state.jobs.map(j=>{const last=state.runs.find(r=>r.jobId===j.id);return `<tr><td>${j.name}<span class="qd-cellsub">${last?'最近结果：'+last.result:'尚未执行'}</span></td><td>${modeName(j.mode)}<span class="qd-cellsub">${esc(jobRange(j))}</span></td><td><span class="qd-code">${esc(j.cron)}</span><span class="qd-cellsub">Asia/Shanghai</span></td><td>${badge(j.enabled?'已启用':'已暂停',j.enabled?'qd-good':'qd-warn')}<span class="qd-cellsub">${link(j.enabled?'暂停':'启用','toggle-job',`data-id="${j.id}"`)}</span></td><td><div class="qd-inlineactions">${link('立即执行','run-job',`data-id="${j.id}" ${state.config.verified?'':'disabled'}`)}${link('配置任务','task-config',`data-id="${j.id}"`)}${link('执行详情','execution-detail',`data-id="${j.id}"`)}</div></td></tr>`;}));
+      const history=!state.runs.length?empty('暂无执行记录','执行任务后，可按批次查看范围、分页、变更计数和执行日志。'):table(['执行批次 / 任务','方式','开始时间','结果','操作'],state.runs.slice(0,6).map(r=>`<tr><td>${r.name}<span class="qd-cellsub">${r.id}</span></td><td>${r.modeLabel}</td><td>${r.start.slice(11)}<span class="qd-cellsub">10-22 · 演示时间</span></td><td>${badge(r.result,r.result==='成功'?'qd-good':'qd-warn')}</td><td>${link('执行详情','execution-detail',`data-id="${r.jobId}" data-run="${r.id}"`)}</td></tr>`));
+      return title('按接入范围定时扫描变更，需求同步支持三种方式',action)+connection+`<div class="qd-notice">默认每小时整点扫描；需求与关联同步按顺序编排。关联任务、关联缺陷已合并为同一项任务。</div>`+panel('云效任务列表',jobs)+panel('最近执行',history)+`<p class="qd-footnote">Cron 使用六字段：秒 分 时 日 月 周。原型中的执行与调度均为模拟。</p>`;
+    }
+    function requirementsPage() {
+      const visible = requirements.filter(r => state.sync[r.project].req && (state.scope==='all'||r.project===state.scope));
+      const r = visible.find(r => r.id===state.detail);
+      const head = title('云效同步需求 · 只读展示 · 与同步任务共用一份数据',button('前往云效任务','goto-sync'));
+      if (r) {
+        const s={task:relationDone(r,'task'),bug:relationDone(r,'bug')};
+        const relationPanel = (kind,name,items) => panel(`${name} ${s[kind]?'· '+items.length+' 条':''}`,!s[kind]?empty('尚未同步'+name,'在云效任务中执行对应步骤后展示。',button('前往同步','goto-sync')):!items.length?empty('已同步，暂无'+name,'本需求没有直接关联的'+name.replace('关联','')+'。'):table(['编号 / 标题','状态','负责人','关系'],items.map(item=>`<tr><td>${item[1]}<span class="qd-cellsub">${item[0]}</span></td><td>${badge(item[2])}</td><td>${item[3]}</td><td>${item[4]}</td></tr>`)));
+        return head+`<div class="qd-actions" style="margin-bottom:14px">${link('← 返回需求列表','back-requirements')}${badge(r.code)}${badge('来源：云效')}</div>`+panel(esc(r.title),`<div class="qd-panelbody"><dl class="qd-definition"><div><dt>所属项目</dt><dd>${projectName(r.project)}</dd></div><div><dt>当前状态</dt><dd>${badge(r.status)}</dd></div><div><dt>负责人</dt><dd>${r.owner}</dd></div><div><dt>同步状态</dt><dd>本次演示中已同步</dd></div></dl></div>`,button('重跑本需求关联','retry-requirement','',`data-id="${r.id}"`))+relationPanel('task','关联任务',r.tasks)+relationPanel('bug','关联缺陷',r.bugs);
+      }
+      const body = !visible.length?empty('暂无已同步需求','先在云效任务中同步所选项目的需求。',button('前往云效任务','goto-sync','qd-primary')):table(['编号 / 需求','项目','状态','负责人','任务 / 缺陷'],visible.map(r=>`<tr><td>${link(esc(r.title),'requirement-detail',`data-id="${r.id}"`,'qd-titlelink')}<span class="qd-cellsub">${r.code}</span></td><td>${projectName(r.project)}</td><td>${badge(r.status)}</td><td>${r.owner}</td><td>${relationDone(r,'task')?r.tasks.length:'—'} / ${relationDone(r,'bug')?r.bugs.length:'—'}</td></tr>`));
+      return head+panel('同步需求'+(visible.length?' · '+visible.length+' 条':''),body,scopePicker())+`<p class="qd-footnote">“—”表示尚未同步关联；“0”表示已同步且暂无关联。</p>`;
+    }
+    function usersPage() {
+      return title('管理平台账号、业务角色与账号状态',button('新增用户','add-user','qd-primary'))+panel('用户列表 · '+state.users.length+' 人',table(['用户 / 账号','业务角色','状态','操作'],state.users.map(u=>`<tr><td>${esc(u.name)} ${u.admin?badge('系统管理'):''}<span class="qd-cellsub">${esc(u.account)}${u.reset?' · 下次登录需改密':''}</span></td><td>${badge(u.role)}</td><td>${badge(u.active?'启用':'禁用',u.active?'qd-good':'qd-off')}</td><td><div class="qd-inlineactions">${link('设置角色','set-role',`data-id="${u.id}"`)}${link(u.active?'禁用':'启用','toggle-user',`data-id="${u.id}" ${u.id===1?'disabled':''}`,u.active?'qd-danger':'')}${link('重置密码','reset-password',`data-id="${u.id}"`)}</div></td></tr>`)))+`<p class="qd-footnote">三类业务角色与系统管理权限分别授权。演示账号李明为当前操作者，禁止自我禁用。</p>`;
+    }
+    function rolesPage() {
+      const counts = roles.map(role=>state.users.filter(u=>u.role===role).length);
+      return title('三个内置业务角色 · 按岗位描述职责')+`<div class="qd-roles">${roles.map((r,i)=>`<section class="qd-role"><strong>${r}</strong><span class="qd-muted">${counts[i]} 位成员 · 内置角色</span></section>`).join('')}</div>`+panel('权限范围',table(['能力','研发','测试','产品'],[['查看已授权项目的需求、任务、缺陷','支持','支持','支持'],['查看同步进度与日志','支持','支持','支持'],['执行同步、修改调度','另需系统管理权限','另需系统管理权限','另需系统管理权限'],['管理用户、角色与配置','另需系统管理权限','另需系统管理权限','另需系统管理权限']].map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`)))+`<p class="qd-footnote">首期不新增或删除角色；用户的业务角色可在用户管理中调整。</p>`;
+    }
+    function configPage() {
+      const c=state.config;
+      return title('管理云效数据源与访问凭据')+panel('阿里云效配置',`<div class="qd-panelbody"><div class="qd-notice">演示原型仅使用示例凭据；真实版本将在服务端加密保存访问令牌。</div><form id="qd-config-form" class="qd-form"><div class="qd-formrow"><label class="qd-field"><span>云效版本</span><select name="version" class="qd-select" data-field="version"><option value="central" ${c.version==='central'?'selected':''}>中心版</option><option value="region" ${c.version==='region'?'selected':''}>Region 版</option></select></label><label class="qd-field"><span>组织标识（中心版必填）</span><input class="qd-input" name="org" aria-label="组织标识" value="${esc(c.org)}" ${c.version==='region'?'disabled':''} maxlength="100"></label></div><label class="qd-field"><span>服务域名</span><input class="qd-input" type="url" name="domain" aria-label="服务域名" value="${esc(c.domain)}" required><small class="qd-muted">当前为虚构接入点，请勿将模拟校验结果视为真实连通。</small></label><label class="qd-field"><span>Token（访问令牌）</span><input type="password" class="qd-input" aria-label="示例访问令牌" value="${c.credential?'DEMO_ONLY_NOT_A_REAL_TOKEN':''}" readonly placeholder="仅可使用示例凭据" autocomplete="off"></label><div class="qd-actions">${button('使用示例凭据','sample-token')}${badge(c.credential?'已配置示例凭据':'待配置',c.credential?'qd-good':'qd-warn')}</div><div class="qd-muted">需要项目、工作项、工作项相关项的读取权限。真实版本不回显已保存令牌。</div><div class="qd-actions">${button('保存配置','save-config','qd-primary')}${button('模拟校验','verify-config')}${badge(c.verified?'示例校验通过':'配置待校验',c.verified?'qd-good':'qd-warn')}</div></form></div>`);
+    }
+    function placeholderPage() {
+      const pipeline = state.page.endsWith('pipelines');
+      const content = pipeline?`<div class="qd-panelbody"><div class="qd-tabs"><button class="qd-tab cursor-interaction" type="button" aria-pressed="true">流水线</button></div>${empty('流水线内容待建设','当前仅确认菜单和流水线视图，执行能力在后续阶段实现。')}</div>`:empty(pageNames[state.page]+'待建设',state.page==='bugs'?'本期可在需求详情查看同步缺陷；完整缺陷流程后续建设。':'本期保留导航入口，具体功能后续规划。');
+      return title('规划占位 · 不在本期实现范围')+panel(pageNames[state.page],content);
+    }
+    function renderNavigation() {
+      root.querySelectorAll('[data-page]').forEach(el => {if(el.dataset.page===state.page)el.setAttribute('aria-current','page');else el.removeAttribute('aria-current');});
+      root.querySelectorAll('[data-toggle-group]').forEach(el=>{const key=el.dataset.toggleGroup;el.setAttribute('aria-expanded',String(state.expanded[key]));el.querySelector('.qd-chevron').textContent=state.expanded[key]?'⌄':'›';root.querySelector(`[data-children="${key}"]`).hidden=!state.expanded[key];el.classList.toggle('qd-parent-active',Boolean(el.parentElement.querySelector('[aria-current="page"]')));});
+    }
+    function render() {
+      renderNavigation();
+      const pages = {sync:syncPage,projects:projectsPage,requirements:requirementsPage,users:usersPage,roles:rolesPage,config:configPage};
+      main.innerHTML = (pages[state.page]||placeholderPage)()+`<div class="qd-feedback" role="status" aria-live="polite">${esc(state.feedback)}</div>`;
+    }
+    function goto(page) {state.page=page;if(page.endsWith('pipelines'))state.expanded.pipeline=true;if(page==='sync')state.expanded.schedule=true;if(['projects','users','roles','config'].includes(page))state.expanded.system=true;state.detail=null;state.feedback='';closeModal();render();persist();}
+    function executeJob(id,options={}) {
+      if(!state.config.verified){state.feedback='请先在系统配置完成模拟校验。';render();return;}
+      const job=state.jobs.find(j=>j.id===id);if(!job)return;
+      const index=++state.batch;
+      const run={id:'RUN-'+String(index).padStart(4,'0'),jobId:id,name:job.name,modeLabel:options.onlyRequirement?'单需求重跑':modeName(job.mode),cron:job.cron,start:sampleTime(index*5),end:sampleTime(index*5+2),trigger:options.trigger||'手动执行',result:'成功',items:[],window:'不适用',cursor:'不更新',read:0,created:0,updated:0,unchanged:0,skipped:0};
+      if(job.kind==='project'){
+        const existed=state.discovered;state.discovered=true;run.read=projects.length;run.created=existed?0:projects.length;run.unchanged=existed?projects.length:0;
+        run.items=[{project:'Token 可访问项目',pages:1,read:projects.length,created:run.created,updated:0,status:'成功',note:'新增项目默认不接入；保留已有接入选择'}];
+      }else{
+        const eligible=onboarded().filter(p=>(job.mode!=='project'||job.projects.includes(p.id))&&(!options.onlyRequirement||requirements.some(r=>r.id===options.onlyRequirement&&r.project===p.id)));
+        if(!eligible.length){run.result='跳过';run.skipped=1;run.items=[{project:'无符合条件的项目',pages:0,read:0,created:0,updated:0,status:'跳过',note:'请先在项目管理勾选接入，并配置执行范围'}];}
+        if(job.kind==='req'&&job.mode==='incremental')state.deltaTick++;
+        for(const p of eligible){
+          let rs=requirements.filter(r=>r.project===p.id&&(!options.onlyRequirement||r.id===options.onlyRequirement));
+          const item={project:p.name,pages:0,read:0,created:0,updated:0,status:'成功',note:''};
+          if(job.kind==='req'){
+            const baseline=!state.cursors[p.id];const first=!state.sync[p.id].req;
+            if(job.mode==='incremental'&&!baseline){rs=rs.slice(0,1);rs.forEach(r=>{r.status=r.status==='开发中'?'测试中':'开发中';});if(p.id==='identity')state.projectStatus[p.id]='进行中';}
+            item.read=rs.length;item.pages=Math.ceil(rs.length/job.pageSize);item.created=first?rs.length:0;item.updated=!first&&job.mode==='incremental'?rs.length:0;
+            item.note=job.mode==='incremental'?(baseline?'首次全量基线；之后按修改时间同步':`修改窗口 ${state.cursors[p.id]} → ${run.start}`):'逐页扫描接入项目需求，按外部标识去重';
+            state.sync[p.id].req=true;
+            if(job.mode==='incremental'){run.window=baseline?'首次运行：全量基线':`${state.cursors[p.id]} → ${run.start}`;run.cursor='成功项目水位已推进；失败项目保留原水位';}
+            else run.cursor='全量成功后已建立项目同步基线';
+            state.cursors[p.id]=run.start;
+          }else if(!state.sync[p.id].req){item.status='跳过';item.note='该项目需求尚未同步';run.skipped++;}
+          else{
+            item.read=rs.reduce((n,r)=>n+r.tasks.length+r.bugs.length,0);item.pages=Math.ceil(rs.length/job.pageSize);item.created=state.sync[p.id].task&&state.sync[p.id].bug?0:item.read;item.note='合并扫描任务和缺陷；独立复核目标状态与直接关联';
+            if(options.onlyRequirement){rs.forEach(r=>{state.itemSync[r.id]={task:true,bug:true};});}else{state.sync[p.id].task=true;state.sync[p.id].bug=true;}
+          }
+          run.read+=item.read;run.created+=item.created;run.updated+=item.updated;run.items.push(item);
+        }
+        if(run.items.length&&run.items.every(i=>i.status==='跳过'))run.result='跳过';else if(run.skipped)run.result='部分成功';
+        run.unchanged=Math.max(0,run.read-run.created-run.updated);
+      }
+      state.runs.unshift(run);state.feedback=job.kind==='project'?'已获取示例项目，请到项目管理勾选需要接入的项目。':`${run.id} ${run.result}。可通过执行详情查看范围、分页与变更结果。`;render();persist();
+    }
+    let returnFocus = null;
+    function showModal(kind,userId) {
+      returnFocus = root.contains(document.activeElement)?document.activeElement:null;
+      state.modal={kind,userId};
+      if(kind==='execution-detail'){showExecutionDetail(userId);return;}
+      const user=state.users.find(u=>u.id===Number(userId));
+      let heading='',body='',submit='保存';
+      if(kind==='task-config'){
+        const job=state.jobs.find(j=>j.id===userId);if(!job)return;
+        heading='配置任务 · '+job.name;submit='保存任务';
+        const choices=[['project','选择项目同步','仅同步选定的已接入项目'],['full','全量同步','全部接入项目，逐项目分页获取'],['incremental','增量同步','按修改时间更新内容与状态']];
+        const modeSection=job.kind==='req'?`<span class="qd-muted">需求同步方式</span><div class="qd-modechoices">${choices.map(([value,name,desc])=>`<label class="qd-modechoice"><input type="radio" name="mode" value="${value}" data-field="sync-mode" ${job.mode===value?'checked':''}>${name}<small>${desc}</small></label>`).join('')}</div><div data-mode-panel="project" ${job.mode==='project'?'':'hidden'}><span class="qd-muted">选择已接入流水线的项目</span><div class="qd-projectchoices">${projects.map(p=>`<label class="qd-check"><input type="checkbox" name="project" value="${p.id}" ${job.projects.includes(p.id)?'checked':''} ${state.discovered&&state.onboarded[p.id]?'':'disabled'}>${p.name}${state.discovered&&state.onboarded[p.id]?'':'（未接入）'}</label>`).join('')}</div></div><div class="qd-notice" data-mode-panel="full" ${job.mode==='full'?'':'hidden'}>同步执行时所有已接入项目的需求；未接入项目自动排除。</div><div class="qd-notice" data-mode-panel="incremental" ${job.mode==='incremental'?'':'hidden'}>根据上次成功同步时间扫描变更；新接入项目先建立全量基线。失败项目不推进同步时间。</div>`:`<div class="qd-notice">${job.kind==='project'?'通过系统配置中的 Token 分页发现项目，结果进入项目管理；默认不接入流水线。':'任务和缺陷合并扫描；仅处理接入项目，并独立复核关联目标的状态变化。'}</div>`;
+        body=modeSection+`<div class="qd-formrow"><label class="qd-field"><span>每页数量</span><select class="qd-select" name="pageSize">${[20,100,200].map(n=>`<option value="${n}" ${job.pageSize===n?'selected':''}>${n} 条 / 页</option>`).join('')}</select></label><label class="qd-field"><span>时区</span><input class="qd-input" value="Asia/Shanghai" readonly></label></div><label class="qd-field" style="margin-top:17px"><span>Cron 表达式</span><input class="qd-input qd-code" name="cron" aria-label="Cron 表达式" value="${esc(job.cron)}" required maxlength="100"><small class="qd-muted">六字段：秒 分 时 日 月 周；默认每小时整点。</small></label><div class="qd-actions" style="margin-top:10px">${button('每小时','cron-preset','',`data-cron="0 0 * * * ?"`)}${button('每 30 分钟','cron-preset','',`data-cron="0 0/30 * * * ?"`)}${button('每天 02:00','cron-preset','',`data-cron="0 0 2 * * ?"`)}${button('模拟校验','validate-cron')}</div><div id="qd-cron-feedback" class="qd-muted" aria-live="polite" style="margin-top:8px"></div><label class="qd-check" style="margin-top:18px"><input type="checkbox" name="enabled" ${job.enabled?'checked':''}>启用定时执行</label><p class="qd-muted">本原型保存配置并模拟执行；不会在后台实际启动调度。</p>`;
+      }
+      if(kind==='add-user') {heading='新增用户';submit='创建用户';body=`<div class="qd-form"><label class="qd-field"><span>姓名</span><input class="qd-input" name="name" required maxlength="30" autocomplete="off"></label><label class="qd-field"><span>登录账号</span><input class="qd-input" name="account" required placeholder="字母开头，3–32 位字母、数字、点、下划线或短横线" maxlength="32" autocomplete="off"></label><label class="qd-field"><span>业务角色</span><select class="qd-select" name="role">${roles.map(r=>`<option>${r}</option>`).join('')}</select></label><div class="qd-muted">正式版本生成一次性初始密码；此处只创建示例账号。</div></div>`;}
+      if(kind==='set-role'&&user) {heading='设置角色 · '+user.name;body=`<label class="qd-field"><span>业务角色</span><select class="qd-select" name="role">${roles.map(r=>`<option ${user.role===r?'selected':''}>${r}</option>`).join('')}</select></label><p class="qd-muted">调整业务角色不会自动授予或撤销系统管理权限。</p>`;}
+      if(kind==='toggle-user'&&user) {heading=(user.active?'禁用':'启用')+'用户 · '+user.name;submit=user.active?'确认禁用':'确认启用';body=`<p class="qd-muted">${user.active?'正式版本禁用后会阻止登录，并立即使已有会话失效。':'正式版本重新启用后，用户需要重新登录。'}当前仅演示状态变化。</p>`;}
+      if(kind==='reset-password'&&user) {heading='重置密码 · '+user.name;submit='确认模拟重置';body='<p class="qd-muted">正式版本会使旧密码与会话失效，并生成限时的一次性密码，要求下次登录改密。当前仅演示流程，不生成真实密码。</p>';}
+      if(!heading)return;
+      modal.innerHTML=`<section class="qd-dialog ${kind==='task-config'?'qd-wide':''}" role="dialog" aria-modal="true" aria-labelledby="qd-dialog-title"><h2 class="qd-dialogtitle" id="qd-dialog-title">${esc(heading)}</h2><form id="qd-dialog-form">${body}<div id="qd-form-error" class="qd-error" role="alert"></div><div class="qd-dialogfooter">${button('取消','close-modal')}${button(submit,'save-modal','qd-primary')}</div></form></section>`;
+      root.querySelector('.qd-shell').inert=true;
+      (modal.querySelector('input:not([readonly]), select, button'))?.focus();
+    }
+    function showExecutionDetail(jobId,runId=null){
+      const job=state.jobs.find(j=>j.id===jobId);if(!job)return;
+      state.modal={kind:'execution-detail',userId:jobId};
+      const runs=state.runs.filter(r=>r.jobId===jobId);const run=runs.find(r=>r.id===runId)||runs[0];
+      const history=`<div class="qd-runlist"><div class="qd-muted" style="margin-bottom:10px">历史执行 · ${runs.length} 次</div>${runs.map(r=>`<button type="button" class="qd-runitem cursor-interaction" data-action="select-run" data-id="${jobId}" data-run="${r.id}" aria-pressed="${r===run}">${r.id}<span class="qd-cellsub">${r.start.slice(11)} · ${r.result}</span></button>`).join('')}</div>`;
+      const details=!run?empty('该任务尚未执行','执行任务后，将逐次保存批次详情与脱敏日志。'):`<div class="qd-runcontent"><div class="qd-actions">${badge(run.result,run.result==='成功'?'qd-good':'qd-warn')}<strong>${run.id}</strong></div><dl class="qd-definition" style="margin-top:18px"><div><dt>同步方式</dt><dd>${run.modeLabel}</dd></div><div><dt>触发方式</dt><dd>${run.trigger} · 模拟</dd></div><div><dt>开始 / 结束</dt><dd>${run.start}<br>${run.end}</dd></div><div><dt>调度快照</dt><dd class="qd-code">${esc(run.cron)}</dd></div><div><dt>修改时间窗口</dt><dd>${esc(run.window)}</dd></div><div><dt>水位推进</dt><dd>${esc(run.cursor)}</dd></div></dl><div class="qd-runmetrics"><span>读取 <strong>${run.read}</strong></span><span>新增 <strong>${run.created}</strong></span><span>更新 <strong>${run.updated}</strong></span><span>未变化 <strong>${run.unchanged}</strong></span><span>跳过 <strong>${run.skipped}</strong></span></div>${table(['项目 / 范围','页数','读取','新增 / 更新','结果'],run.items.map(i=>`<tr><td>${esc(i.project)}<span class="qd-cellsub">${esc(i.note)}</span></td><td>${i.pages}</td><td>${i.read}</td><td>${i.created} / ${i.updated}</td><td>${badge(i.status,i.status==='成功'?'qd-good':'qd-warn')}</td></tr>`))}<p class="qd-footnote">执行日志：${run.result==='成功'?'分页完成 → 按外部标识新增或更新 → 保存本次执行结果':'未满足执行条件，未推进同步水位'}。凭据不写入日志。</p></div>`;
+      modal.innerHTML=`<section class="qd-dialog qd-wide" role="dialog" aria-modal="true" aria-labelledby="qd-dialog-title"><h2 class="qd-dialogtitle" id="qd-dialog-title">执行详情 · ${job.name}</h2><div class="qd-runlayout">${history}${details}</div><div class="qd-dialogfooter">${button('关闭','close-modal')}</div></section>`;
+      root.querySelector('.qd-shell').inert=true;modal.querySelector('button')?.focus();
+    }
+    function closeModal() {
+      modal.innerHTML='';state.modal=null;
+      root.querySelector('.qd-shell').inert=false;
+      if(returnFocus?.isConnected)returnFocus.focus();
+    }
+    function submitModal(form) {
+      if(!form.reportValidity())return;
+      const data=new FormData(form);const {kind,userId}=state.modal;
+      const u=state.users.find(x=>x.id===Number(userId));
+      const error=msg=>{modal.querySelector('#qd-form-error').textContent=msg;};
+      if(kind==='add-user') {
+        const name=String(data.get('name')||'').trim(),account=String(data.get('account')||'').trim();
+        if(!name||!account){error('请填写姓名和登录账号。');return;}
+        if(!/^[a-zA-Z][a-zA-Z0-9._-]{2,31}$/.test(account)){error('账号需以字母开头，长度为 3–32 位，只包含字母、数字、点、下划线或短横线。');return;}
+        if(state.users.some(x=>x.account.toLowerCase()===account.toLowerCase())){error('登录账号已存在，请使用其他账号。');return;}
+        state.users.push({id:Math.max(...state.users.map(x=>x.id))+1,name,account,role:String(data.get('role')),active:true,admin:false,reset:true});
+        state.feedback='已创建示例用户 '+name+'，正式版本首次登录需修改初始密码。';
+      }
+      if(kind==='set-role'&&u){u.role=String(data.get('role'));state.feedback='已将 '+u.name+' 的业务角色设为'+u.role+'。';}
+      if(kind==='toggle-user'&&u){if(u.id===1){error('不能禁用当前操作账号。');return;}u.active=!u.active;state.feedback='示例用户 '+u.name+' 已'+(u.active?'启用':'禁用')+'。';}
+      if(kind==='reset-password'&&u){u.reset=true;state.feedback='已模拟重置 '+u.name+' 的密码，标记为下次登录需改密。';}
+      if(kind==='task-config'){
+        const job=state.jobs.find(j=>j.id===userId);const cron=String(data.get('cron')||'').trim();const invalid=cronError(cron);if(invalid){error(invalid);return;}
+        const mode=job.kind==='req'?String(data.get('mode')):job.mode;
+        const selectedProjects=data.getAll('project').map(String).filter(id=>state.discovered&&state.onboarded[id]);
+        if(mode==='project'&&!selectedProjects.length){error('请选择至少一个已接入流水线的项目。');return;}
+        Object.assign(job,{mode,projects:selectedProjects,cron,pageSize:Number(data.get('pageSize')),enabled:data.get('enabled')==='on'});
+        state.feedback='已保存任务配置与 Cron 表达式；后台调度仅在正式版本执行。';
+      }
+      closeModal();render();persist();
+    }
+    function readConfig() {
+      const form=root.querySelector('#qd-config-form');
+      if(!form.reportValidity())return null;
+      const data=new FormData(form);const version=String(data.get('version'));
+      const org=String(data.get('org')||'').trim();
+      if(version==='central'&&!org){state.feedback='中心版需要填写组织标识。';root.querySelector('.qd-feedback').textContent=state.feedback;return null;}
+      if(!state.config.credential){state.feedback='请先使用示例凭据。';root.querySelector('.qd-feedback').textContent=state.feedback;return null;}
+      return {version,org,domain:String(data.get('domain')||'').trim(),credential:true,verified:false};
+    }
+    function saveConfig(verify=false) {
+      const c=readConfig();if(!c)return;
+      const changed=c.version!==state.config.version||c.org!==state.config.org||c.domain!==state.config.domain;
+      state.config={...c,verified:verify};
+      if(changed){state.discovered=false;state.sync=initialSync();state.itemSync={};state.logs=[];state.detail=null;state.onboarded=Object.fromEntries(projects.map(p=>[p.id,false]));state.cursors={};state.runs=[];state.jobs.forEach(j=>{j.projects=[];});}
+      state.feedback=verify?'示例校验通过：已模拟项目、工作项和关联项读取权限；未发送网络请求。':'示例配置已保存，请执行模拟校验后再同步。';
+      render();
+    }
+    root.addEventListener('click',e=>{
+      const el=e.target.closest('button');if(!el||el.disabled)return;
+      if(el.dataset.toggleGroup){const group=el.dataset.toggleGroup;state.expanded[group]=!state.expanded[group];renderNavigation();persist();return;}
+      if(el.dataset.page){goto(el.dataset.page);return;}
+      const action=el.dataset.action;if(!action)return;
+      if(action==='goto-config')goto('config');
+      else if(action==='goto-sync')goto('sync');
+      else if(action==='goto-projects')goto('projects');
+      else if(action==='discover-projects')executeJob('discover');
+      else if(action==='run-job')executeJob(el.dataset.id);
+      else if(action==='scan-once'){for(const job of state.jobs.filter(j=>j.enabled))executeJob(job.id,{trigger:'整点扫描演示'});}
+      else if(action==='toggle-job'){const job=state.jobs.find(j=>j.id===el.dataset.id);job.enabled=!job.enabled;state.feedback='调度已'+(job.enabled?'启用':'暂停')+'；仍可手动执行。';render();}
+      else if(action==='cron-preset'){modal.querySelector('[name="cron"]').value=el.dataset.cron;modal.querySelector('#qd-cron-feedback').textContent='已填入常用表达式。';}
+      else if(action==='validate-cron'){const value=modal.querySelector('[name="cron"]').value;modal.querySelector('#qd-cron-feedback').textContent=cronError(value)||'六字段基本格式通过（模拟）；正式版本由调度器验证完整语法与下次执行时间。';}
+      else if(action==='select-run')showExecutionDetail(el.dataset.id,el.dataset.run);
+      else if(action==='project-requirements'){state.scope=el.dataset.id;goto('requirements');}
+      else if(action==='requirement-detail'){state.detail=el.dataset.id;state.feedback='';render();}
+      else if(action==='back-requirements'){state.detail=null;state.feedback='';render();}
+      else if(action==='retry-requirement'){
+        const r=requirements.find(x=>x.id===el.dataset.id);if(!r)return;
+        if(!state.onboarded[r.project]){state.feedback='该项目未接入流水线，请先在项目管理勾选接入。';render();return;}
+        executeJob('relations',{onlyRequirement:r.id});
+      }
+      else if(action==='execution-detail'){showModal(action,el.dataset.id);if(el.dataset.run)showExecutionDetail(el.dataset.id,el.dataset.run);}
+      else if(['add-user','set-role','toggle-user','reset-password','task-config'].includes(action))showModal(action,el.dataset.id);
+      else if(action==='close-modal')closeModal();
+      else if(action==='save-modal')submitModal(modal.querySelector('#qd-dialog-form'));
+      else if(action==='save-config')saveConfig(false);
+      else if(action==='verify-config')saveConfig(true);
+      else if(action==='sample-token'){state.config.credential=true;const input=root.querySelector('[aria-label="示例访问令牌"]');input.value='DEMO_ONLY_NOT_A_REAL_TOKEN';state.feedback='已使用虚构示例凭据。';root.querySelector('.qd-feedback').textContent=state.feedback;}
+    });
+    root.addEventListener('change',e=>{
+      if(e.target.dataset.field==='onboard'){state.onboarded[e.target.dataset.id]=e.target.checked;if(!e.target.checked)state.jobs.forEach(j=>{j.projects=j.projects.filter(id=>id!==e.target.dataset.id);});state.feedback='已'+(e.target.checked?'接入':'取消接入')+projectName(e.target.dataset.id)+'；下一次执行将按当前接入范围同步。';render();}
+      if(e.target.dataset.field==='sync-mode'){modal.querySelectorAll('[data-mode-panel]').forEach(p=>{p.hidden=p.dataset.modePanel!==e.target.value;});}
+      if(e.target.dataset.field==='scope'){state.scope=e.target.value;state.detail=null;state.feedback='';render();persist();}
+      if(e.target.dataset.field==='version'){const org=root.querySelector('[name="org"]');org.disabled=e.target.value==='region';}
+    });
+    root.addEventListener('submit',e=>{
+      if(e.target.id==='qd-dialog-form'){e.preventDefault();submitModal(e.target);}
+      if(e.target.id==='qd-config-form'){e.preventDefault();saveConfig(false);}
+    });
+    root.addEventListener('keydown',e=>{
+      if(e.key==='Enter'&&e.target.closest('form')){e.preventDefault();if(e.target.tagName==='BUTTON')e.target.click();else if(state.modal)submitModal(modal.querySelector('#qd-dialog-form'));else saveConfig(false);return;}
+      if(!state.modal)return;
+      if(e.key==='Escape'){e.preventDefault();closeModal();}
+      if(e.key==='Tab'){
+        const focusable=[...modal.querySelectorAll('input:not([disabled]),select:not([disabled]),button:not([disabled])')];
+        const first=focusable[0],last=focusable[focusable.length-1];
+        if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}
+        else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}
+      }
+    });
+    render();
+    if(globalThis.Tweak){const appearance={compact:false};const tweak=new Tweak({container:root,onChange:()=>{root.style.setProperty('--qd-density',appearance.compact?'compact':'comfortable');main.style.padding=appearance.compact?'18px':'24px';}});tweak.addToggle(appearance,'compact',{label:'紧凑内容间距'});}
+  })();
+  </script>
+</div>
