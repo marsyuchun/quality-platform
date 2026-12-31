@@ -78,62 +78,26 @@ class RunHistoryTests(unittest.TestCase):
         self.assertEqual(response.status_code, expected, suffix)
         return response.get_json()
 
-    def test_history_requires_job_and_filters_before_paging(self):
-        self.history("", 400)
-        self.history("?jobId=sync&page=bad", 400)
+    def test_retired_history_is_admin_only_even_with_legacy_grants(self):
+        for path in ("?jobId=sync", "/mixed", "/mixed/logs", "/private", "/private/logs"):
+            self.history(path, 403)
         self.history("?jobId=sync", 401, self.app.test_client())
-        page = self.history("?jobId=sync&pageSize=1")
-        self.assertEqual(page["total"], 2)
-        run, = page["items"]
-        self.assertEqual(run["id"], "mixed")
-        self.assertEqual(run["startedAt"], 1797004798000)
-        self.assertIsNone(run["endedAt"])
-        self.assertEqual(set(run), {"id", "batchId", "jobId", "triggerType", "startedAt", "endedAt", "status"})
-        self.assertEqual(self.history("?jobId=sync&status=SUCCESS")["items"][0]["id"], "old")
-        self.assertEqual(self.history("?jobId=sync&status=FAILED")["total"], 0)
-        admin = self.history("?jobId=sync", client=self.admin)
-        self.assertEqual(admin["total"], 3)
-        self.assertEqual(admin["items"][0]["id"], "private")
-        self.history("/private", 404)
-        self.history("/private/logs", 404)
+
+    def test_admin_history_filters_details_and_logs(self):
+        self.history("", 400, self.admin)
+        self.history("?jobId=sync&page=bad", 400, self.admin)
         self.history("/missing", 404, self.admin)
-
-    def test_reader_totals_cover_all_visible_pages_and_omit_private_failures(self):
-        detail = self.history("/mixed?projectPage=2&pageSize=1")
-        self.assertEqual(detail["projects"]["total"], 2)
-        project, = detail["projects"]["items"]
-        self.assertEqual(project["projectId"], "b")
-        self.assertIs(project["baseline"], True)
-        self.assertEqual(detail["readCount"], 7)
-        self.assertEqual(detail["failedCount"], 0)
-        self.assertEqual(detail["status"], "SUCCESS")
-        self.assertNotIn("secret", json.dumps(detail))
-        self.assertFalse({"configSnapshot", "scopeSnapshot"} & detail.keys())
-        admin = self.history("/mixed", client=self.admin)
-        self.assertEqual(admin["readCount"], 100)
-        self.assertEqual(admin["status"], "PARTIAL_FAILED")
-        self.assertEqual(admin["projects"]["total"], 3)
-        self.assertEqual(admin["configSnapshot"], {"syncMode": "FULL"})
-        self.assertEqual(admin["scopeSnapshot"], [{"name": "secret"}])
-        with self.app.app_context(), transaction():
-            execute("UPDATE qd_run_project SET failed_count=1,status='FAILED' WHERE id='mixeda'")
-        self.assertEqual(self.history("/mixed")["status"], "PARTIAL_FAILED")
-        with self.app.app_context(), transaction():
-            execute("UPDATE qd_run_project SET status='CANCELLED' WHERE id='mixedb'")
-        self.assertEqual(self.history("/mixed")["status"], "CANCELLED")
-        with self.app.app_context(), transaction():
-            execute("UPDATE qd_run SET status='CANCELLING' WHERE id='mixed'")
-        self.assertEqual(self.history("/mixed")["status"], "CANCELLING")
-
-    def test_logs_hide_global_and_other_projects_and_retired_actions_stay_offline(self):
-        logs = self.history("/mixed/logs")
-        self.assertEqual(logs["pageSize"], 50)
-        self.assertEqual([item["projectId"] for item in logs["items"]], ["a", "b"])
-        self.assertEqual([item["loggedAt"] for item in logs["items"]], [1797004798000, 1797004801000])
-        page = self.history("/mixed/logs?page=2&pageSize=1")
-        self.assertEqual(page["total"], 2)
-        self.assertEqual(page["items"][0]["levelCode"], "INFO")
-        self.assertEqual(page["items"][0]["message"], "b")
+        page = self.history("?jobId=sync&pageSize=1", client=self.admin)
+        self.assertEqual(page["total"], 3)
+        self.assertEqual(page["items"][0]["id"], "private")
+        self.assertEqual(self.history("?jobId=sync&status=SUCCESS", client=self.admin)["items"][0]["id"], "old")
+        detail = self.history("/mixed?projectPage=2&pageSize=1", client=self.admin)
+        self.assertEqual(detail["readCount"], 100)
+        self.assertEqual(detail["status"], "PARTIAL_FAILED")
+        self.assertEqual(detail["projects"]["total"], 3)
+        self.assertEqual(len(detail["projects"]["items"]), 1)
+        self.assertEqual(detail["configSnapshot"], {"syncMode": "FULL"})
+        self.assertEqual(detail["scopeSnapshot"], [{"name": "secret"}])
         self.assertEqual(self.history("/mixed/logs", client=self.admin)["total"], 4)
         for action in ("retry", "cancel"):
             response = self.admin.post("/api/runs/mixed/" + action, headers={"X-CSRF-TOKEN": "token"})

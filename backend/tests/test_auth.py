@@ -209,9 +209,9 @@ class AuthTests(unittest.TestCase):
         self.assertEqual([r["code"] for r in builtins if r["builtIn"]], ["DEV", "QA", "PM"])
         self.call(self.admin, "PUT", "/roles/QA", {"name": "改名"}, 400)
         self.call(self.admin, "POST", "/roles", {"name": "系统管理员"}, 400)
-        role = self.call(self.admin, "POST", "/roles", {"name": " QA 组长 "})
+        role = self.call(self.admin, "POST", "/roles", {"name": " QA 组长 ", "code": " test_lead "}, 201)
         self.assertIs(role["builtIn"], False)
-        self.call(self.admin, "POST", "/roles", {"name": "qa 组长"}, 409)
+        self.call(self.admin, "POST", "/roles", {"name": "qa 组长", "code": "LEAD"}, 409)
         dept = self.call(self.admin, "POST", "/departments", {"name": "中台"})
         other = self.call(self.admin, "POST", "/departments", {"name": "研发"})
         self.call(self.admin, "POST", "/departments", {"name": " 中台 "}, 409)
@@ -233,7 +233,7 @@ class AuthTests(unittest.TestCase):
         for path in ("/departments", "/roles", "/users"):
             self.call(reader, "POST", path, {"name": "越权新增"}, 403)
         self.call(reader, "PUT", target, {"adminFlag": True, "roleCode": "DEV"}, 403)
-        self.call(self.admin, "PUT", "/roles/" + role["code"], {"name": "测试负责人"})
+        self.call(self.admin, "PUT", "/roles/" + role["code"], {"name": "测试负责人", "revision": 1})
         renamed = self.call(self.admin, "PUT", "/departments/" + dept["id"], {"name": "通用中台"})
         self.assertEqual(renamed["id"], dept["id"])
         self.assertEqual(self.call(reader, "GET", "/departments"), [renamed])
@@ -260,34 +260,59 @@ class AuthTests(unittest.TestCase):
         self.assertEqual(item["roleName"], "产品")
         self.assertFalse({"passwordHash", "authVersion", "temporaryPassword"} & item.keys())
 
-    def test_project_and_department_grants_are_updated_atomically(self):
+    def test_project_grants_retired_and_department_changes_atomic(self):
         self.ready_admin()
-        with self.app.app_context(), transaction():
-            execute("""
-                INSERT INTO qd_source(id,edition,base_url,organization_id,credential_cipher,created_at)
-                VALUES('source','CENTRAL','https://example.invalid','test','fixture',CURRENT_TIMESTAMP)
-            """)
-            for project_id in ("alpha", "beta"):
-                execute("""
-                    INSERT INTO qd_project(id,source_id,external_id,name,code,source_status,synced_at)
-                    VALUES(?,'source',?,?,?,'',CURRENT_TIMESTAMP)
-                """, project_id, project_id, project_id, project_id)
-        dept = self.call(self.admin, "POST", "/departments", {"name": "中台"})
-        data = {"username": "reader", "displayName": "用户", "roleCode": "DEV",
-                "projectIds": ["alpha"], "departmentIds": [dept["id"]]}
+        data = dict(username="reader", displayName="用户", roleCode="DEV", departmentIds=["platform"])
+        self.call(self.admin, "POST", "/users", dict(data, projectIds=[]), 400)
         created = self.call(self.admin, "POST", "/users", data)
-        target = "/users/" + created["id"] + "/permissions"
-        self.call(self.admin, "PUT", target, {
-            "roleCode": "PM", "projectIds": ["beta"], "departmentIds": ["unknown"],
-        }, 400)
-        item = self.call(self.admin, "GET", "/users?q=reader")["items"][0]
-        self.assertEqual(item["roleCode"], "DEV")
-        self.assertEqual(item["projectIds"], ["alpha"])
-        self.assertEqual(item["departmentIds"], [dept["id"]])
-        self.call(self.admin, "PUT", target, {"roleCode": "QA", "projectIds": ["beta"]})
-        item = self.call(self.admin, "GET", "/users?q=reader")["items"][0]
-        self.assertEqual(item["projectIds"], ["beta"])
-        self.assertEqual(item["departmentIds"], [dept["id"]])
+        path = "/users/" + created["id"] + "/permissions"
+        self.call(self.admin, "PUT", path, {"roleCode": "PM", "projectIds": []}, 400)
+        self.call(self.admin, "PUT", path, {"roleCode": "PM", "departmentIds": ["unknown"]}, 400)
+        user = self.call(self.admin, "GET", "/users?q=reader")["items"][0]
+        self.assertNotIn("projectIds", user)
+        self.assertEqual(user["roleCode"], "DEV")
+        self.assertEqual(user["departmentIds"], ["platform"])
+        self.call(self.admin, "PUT", path, {"roleCode": "QA", "departmentIds": []})
+        self.assertFalse(self.call(self.admin, "GET", "/users?q=reader")["items"][0]["departmentIds"])
+
+    def test_admin_can_change_own_business_role_without_changing_admin_or_departments(self):
+        me = self.ready_admin()
+        for code in ("", "é", "1lead", "L-X", "LONG" * 5):
+            self.call(self.admin, "POST", "/roles", dict(code=code, name="验证"), 400)
+        err = self.call(self.admin, "POST", "/roles", dict(code=" qa ", name="验证"), 409)
+        self.assertEqual(err["code"], "ROLE_CODE_EXISTS")
+        for permissions in ([], ["export"], ["admin"], ["review","review"], [False], {}):
+            self.call(self.admin, "POST", "/roles", dict(code="CUSTOM", name="验证", evalPermissions=permissions), 400)
+        created = self.call(self.admin, "POST", "/roles", dict(code="cust", name="测试管理员"), 201)
+        self.assertEqual(created["code"], "CUST")
+        self.assertNotIn("evalPermissions", created)
+        legacy = '["export","evidence"]'
+        with self.app.app_context(), transaction():
+            self.assertIsNone(one("SELECT eval_permissions FROM qd_role WHERE code='CUST'")["eval_permissions"])
+            execute("UPDATE qd_role SET eval_permissions=? WHERE code='CUST'", legacy)
+            execute("INSERT INTO qd_user_department VALUES(?,'platform')", me["id"])
+        roles = self.call(self.admin, "POST", "/roles/query", {})
+        self.assertTrue(all("evalPermissions" not in role for role in roles))
+        body = dict(name="测试负责", revision=1)
+        self.call(self.admin, "PUT", "/roles/CUST", dict(body, evalPermissions=[]), 400)
+        self.call(self.admin, "PUT", "/roles/CUST", dict(body, code="QA"), 400)
+        self.call(self.admin, "PUT", "/roles/CUST", dict(body, revision=9), 409)
+        role = self.call(self.admin, "PUT", "/roles/CUST", body)
+        self.assertEqual(role["revision"], 2)
+        self.assertNotIn("evalPermissions", role)
+        path = "/users/" + me["id"] + "/permissions"
+        self.call(self.admin, "PUT", path, dict(roleCode="CUST", adminFlag=False), 400)
+        for code in ("CUST", "DEV"):
+            self.call(self.admin, "PUT", path, dict(roleCode=code))
+            self.call(self.admin, "GET", "/auth/me", expected=401)
+            current = self.login(self.admin, "admin", self.changed)
+            self.assertEqual(current["roleCode"], code)
+            self.assertTrue(current["adminFlag"])
+            self.call(self.admin, "GET", "/users")
+            with self.app.app_context():
+                self.assertTrue(one("SELECT 1 FROM qd_user_department WHERE user_id=? AND department_id='platform'", me["id"]))
+                self.assertEqual(json.loads(one("SELECT eval_permissions FROM qd_role WHERE code='CUST'")["eval_permissions"]),
+                                 json.loads(legacy))
 
     def test_lockout_ends_at_the_configured_second(self):
         start = datetime(2026, 12, 11, 23, 59, 58)

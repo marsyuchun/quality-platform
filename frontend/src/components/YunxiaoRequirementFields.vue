@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { api, explain } from '../api/client'
+import { api, query, explain } from '../api/client'
 import { requirementFieldType, type RequirementField } from '../api/requirementFields'
 import ExecutionDetails from './ExecutionDetails.vue'
 
@@ -38,7 +38,7 @@ async function loadProjects() {
     const items: Project[] = []
     let page = 1
     while (true) {
-      const { data } = await api.get<{ items: Project[]; total: number }>('/projects', { params: { page, pageSize: 200, onboarded: true } })
+      const { data } = await query<{ items: Project[]; total: number }>('/projects', { page, pageSize: 200 })
       items.push(...data.items.filter(item => item.available && item.pipelineEnabled))
       if (page * 200 >= data.total || !data.items.length) break
       page++

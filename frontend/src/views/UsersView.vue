@@ -2,9 +2,11 @@
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
+import EvalDrawer from '../evaluation/EvalDrawer.vue'
+import { userAccessChanges, type Role } from '../roles'
 import PageHeading from '../components/PageHeading.vue'
 import DepartmentSelect from '../components/DepartmentSelect.vue'
-import { api, action, explain, roleName, type Page, type Row } from '../api/client'
+import { api, query, action, explain, roleName, type Page, type Row } from '../api/client'
 import { useAuth } from '../stores/auth'
 
 const auth = useAuth()
@@ -15,8 +17,7 @@ const total = ref(0)
 const q = ref('')
 const loading = ref(false)
 const error = ref('')
-const projects = ref<Row[]>([])
-const roles = ref<{ code: string; name: string }[]>([])
+const roles = ref<Role[]>([])
 const optionsLoading = ref(false)
 const optionsError = ref('')
 const busy = ref(false)
@@ -25,8 +26,9 @@ const editing = ref<Row | null>(null)
 const credential = ref('')
 const form = reactive({
   username: '', displayName: '', roleCode: 'DEV', adminFlag: false,
-  departmentIds: [] as string[], projectIds: [] as string[],
+  departmentIds: [] as string[],
 })
+const selectedRole = computed(() => roles.value.find(role => role.code === form.roleCode))
 const departmentNames = computed(() => new Map(auth.departments.map(item => [item.id, item.name])))
 let listRequest: AbortController | undefined
 let optionsRequest: AbortController | undefined
@@ -46,9 +48,7 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    const { data } = await api.get<Page>('/users', {
-      params: { q: q.value.trim(), page: page.value }, signal: request.signal,
-    })
+    const { data } = await query<Page>('/users', { q: q.value.trim(), page: page.value }, { signal: request.signal })
     if (request.signal.aborted) return
     rows.value = data.items
     total.value = data.total
@@ -64,18 +64,6 @@ function search() {
   return load()
 }
 
-async function loadProjects(signal: AbortSignal) {
-  const all: Row[] = []
-  let currentPage = 1
-  while (true) {
-    const { data } = await api.get<Page>('/projects/options', {
-      params: { scope: 'directory', page: currentPage++, pageSize: 200 }, signal,
-    })
-    all.push(...data.items)
-    if (all.length >= data.total || !data.items.length) return all
-  }
-}
-
 async function loadOptions() {
   optionsRequest?.abort()
   const request = new AbortController()
@@ -83,9 +71,8 @@ async function loadOptions() {
   optionsLoading.value = true
   optionsError.value = ''
   try {
-    const [roleList, projectList] = await Promise.all([
-      api.get('/roles', { signal: request.signal }),
-      loadProjects(request.signal),
+    const [roleList] = await Promise.all([
+      query<Role[]>('/roles', {}, { signal: request.signal }),
       auth.loadDepartments(),
     ])
     if (request.signal.aborted) return
@@ -94,7 +81,6 @@ async function loadOptions() {
       return
     }
     roles.value = roleList.data
-    projects.value = projectList
   } catch (cause) {
     if (!request.signal.aborted) optionsError.value = explain(cause)
   } finally {
@@ -107,14 +93,14 @@ function open(row: Row | null = null) {
   Object.assign(form, {
     username: row?.username || '', displayName: row?.displayName || '',
     roleCode: row?.roleCode || 'DEV', adminFlag: row?.adminFlag || false,
-    departmentIds: [...(row?.departmentIds ?? [])], projectIds: [...(row?.projectIds ?? [])],
+    departmentIds: [...(row?.departmentIds ?? [])],
   })
   dialog.value = true
   void loadOptions()
 }
 
 async function save() {
-  if (busy.value || optionsLoading.value || optionsError.value) return
+  if (busy.value || optionsLoading.value || optionsError.value || !selectedRole.value) return
   if (!editing.value && (!/^[A-Za-z][A-Za-z0-9_.-]{2,31}$/.test(form.username) || !form.displayName.trim())) {
     await ElMessageBox.alert('账号需以字母开头，长度为 3–32 位。请同时填写姓名。', '请检查输入')
     return
@@ -124,8 +110,7 @@ async function save() {
   const self = user && user.id === auth.user?.id
   await action(async () => {
     if (user) {
-      const { roleCode, adminFlag, departmentIds, projectIds } = form
-      await api.put('/users/' + user.id + '/permissions', { roleCode, adminFlag, departmentIds, projectIds })
+      await api.put('/users/' + user.id + '/permissions', userAccessChanges(form, { adminFlag: user.adminFlag, departmentIds: user.departmentIds }))
     } else {
       credential.value = (await api.post('/users', form)).data.temporaryPassword
     }
@@ -173,7 +158,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <PageHeading title="用户管理" section="系统管理" description="管理平台账号、业务角色、所属部门和项目权限。">
+  <PageHeading title="用户管理" section="系统管理" description="业务角色用于标识岗位。用户可以在已授权部门内使用全部评测功能。">
     <el-button type="primary" @click="open()">新增用户</el-button>
   </PageHeading>
   <section class="table-panel" aria-labelledby="users-title">
@@ -190,7 +175,6 @@ onUnmounted(() => {
       <el-table-column label="用户 / 账号" min-width="190">
         <template #default="{ row }">
           <strong>{{ row.displayName }}</strong><span class="cell-dot">·</span>{{ row.username }}
-          <div class="cell-caption">{{ row.adminFlag ? '全部项目' : row.projectIds.length + ' 个授权项目' }}</div>
         </template>
       </el-table-column>
       <el-table-column label="业务角色" min-width="135">
@@ -223,12 +207,12 @@ onUnmounted(() => {
   </section>
   <p class="page-footnote">当前账号不可自我禁用。至少保留一位启用的系统管理员。</p>
 
-  <el-dialog v-model="dialog" :title="editing ? '设置角色与权限' : '新增用户'" width="min(92vw, 35rem)" destroy-on-close
-    :close-on-click-modal="false" :close-on-press-escape="!busy" :show-close="!busy" @close="optionsRequest?.abort()">
+  <EvalDrawer v-if="dialog" :title="editing ? '设置角色与权限' : '新增用户'" :busy="busy"
+    @close="dialog = false; optionsRequest?.abort()">
     <div v-if="optionsError" role="alert">
       {{ optionsError }} <el-button link type="primary" @click="loadOptions">重试</el-button>
     </div>
-    <p v-else-if="optionsLoading" class="muted" role="status">正在加载角色、部门和项目…</p>
+    <p v-else-if="optionsLoading" class="muted" role="status">正在加载角色和部门…</p>
     <el-form v-else label-position="top" :disabled="busy" @submit.prevent="save">
       <div v-if="editing" class="form-intro">{{ editing.displayName }} · {{ editing.username }}</div>
       <template v-else>
@@ -244,31 +228,29 @@ onUnmounted(() => {
       </el-form-item>
       <el-form-item label="系统管理权限">
         <el-checkbox v-model="form.adminFlag">设为系统管理员</el-checkbox>
-        <p v-if="form.adminFlag" class="field-help">可管理用户、部门、角色和飞书连接器，并访问全部部门和项目。</p>
+        <p v-if="form.adminFlag" class="field-help">可管理系统设置、用户和项目，切换到任意部门查看和操作数据。</p>
       </el-form-item>
       <template v-if="!form.adminFlag">
         <el-form-item label="所属部门">
           <DepartmentSelect v-model="form.departmentIds" aria-label="所属部门"
             :disabled="!auth.departments.length" :placeholder="auth.departments.length ? '选择一个或多个部门' : '暂无部门'" />
-          <p class="field-help">{{ auth.departments.length ? '仅授权勾选的部门。分配多个部门后，用户可在顶部切换。' : '可先保存用户，待部门管理中新增部门后再分配。' }}</p>
-        </el-form-item>
-        <el-form-item label="授权项目">
-          <el-select v-model="form.projectIds" aria-label="授权项目" multiple filterable placeholder="选择可访问的项目">
-            <el-option v-for="project in projects" :key="project.id" :label="project.name" :value="project.id" />
-          </el-select>
+          <p class="field-help">仅授权勾选的部门。暂不分配部门时，可查看未绑定部门的需求、任务和缺陷，无法访问智能体。</p>
         </el-form-item>
       </template>
       <p v-if="editing?.id === auth.user?.id" class="field-help">保存当前账号的权限后需重新登录。</p>
     </el-form>
     <template #footer>
       <el-button :disabled="busy" @click="dialog = false">取消</el-button>
-      <el-button type="primary" :disabled="optionsLoading || !!optionsError" :loading="busy" @click="save">保存</el-button>
+      <el-button type="primary" :disabled="optionsLoading || !!optionsError || !selectedRole" :loading="busy" @click="save">保存</el-button>
     </template>
-  </el-dialog>
-  <el-dialog :model-value="!!credential" title="请保存临时密码" width="520px" :close-on-click-modal="false" @close="credential = ''">
+  </EvalDrawer>
+  <EvalDrawer v-if="credential" title="请保存临时密码" @close="credential = ''">
     <el-alert title="密码只显示本次，有效期 24 小时。用户首次登录需要修改密码。" type="warning" :closable="false" />
     <div class="credential">{{ credential }}</div>
     <p class="muted">请通过安全的渠道交付给用户。关闭后无法再次查看原文。</p>
     <template #footer><el-button type="primary" @click="credential = ''">已保存，关闭</el-button></template>
-  </el-dialog>
+  </EvalDrawer>
 </template>
+
+<style scoped>
+</style>

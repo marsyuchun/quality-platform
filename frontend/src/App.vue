@@ -12,6 +12,10 @@ const auth = useAuth()
 const isHome = computed(() => route.matched.some(record => record.path === homePath))
 const workbench = computed(() => workbenches[String(route.meta.workbench)])
 const menu = computed(() => workbench.value ? visibleMenu(workbench.value, !!auth.user?.adminFlag) : [])
+// Remount department-scoped lists and dialogs before displaying data from another department.
+const pageKey = computed(() => isHome.value || route.matched.some(record =>
+  ['/requirements', '/requirements/follow', '/defects', '/system/projects'].includes(record.path))
+  ? route.path + '/' + (auth.activeDepartment?.id || '') : route.path)
 const expanded = computed(() => menu.value.filter(item => 'children' in item).map(item => item.title))
 const smallScreen = window.matchMedia('(max-width: 820px)')
 const mobile = ref(smallScreen.matches)
@@ -85,7 +89,7 @@ watch(() => route.path, () => { drawerOpen.value = false })
           </div>
         </aside>
         <main class="main" :inert="drawerOpen">
-          <router-view :key="route.path" />
+          <router-view :key="pageKey" />
         </main>
       </div>
     </div>

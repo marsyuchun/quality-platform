@@ -20,8 +20,11 @@ import qa_diamond
 ROOT = Path(__file__).resolve().parent
 SQL = ROOT.parent / "database"
 V22 = SQL / "legacy/mysql/V22__roles_departments_sessions.sql"
-V23 = SQL / "migrations/V23__datetime_comments.sql"
-V24 = SQL / "migrations/V24__api_automation.sql"
+V23 = SQL / "legacy/mysql/V23__datetime_comments.sql"
+V24 = SQL / "legacy/mysql/V24__api_automation.sql"
+V25 = SQL / "legacy/mysql/V25__agent_evaluation.sql"
+V26 = SQL / "migrations/V26__department_permissions.sql"
+V27 = SQL / "migrations/V27__eval_department.sql"
 
 
 def docker(*args, **kwargs):
@@ -78,7 +81,7 @@ def describe(cursor):
 
 
 def check_schema(cursor, tables, version):
-    assert len(tables) == (39 if version == "24" else 32), tables
+    assert len(tables) == {"23": 32, "24": 39, "25": 51, "26": 51, "27": 49}[version], tables
     cursor.execute("SELECT setting_value FROM qd_setting WHERE setting_key='schema-version'")
     assert cursor.fetchone() == (version,)
     cursor.execute("""SELECT data_type,COALESCE(datetime_precision,0),COUNT(*) FROM information_schema.columns
@@ -86,11 +89,11 @@ def check_schema(cursor, tables, version):
                         AND data_type IN ('date','datetime','timestamp')
                       GROUP BY data_type,COALESCE(datetime_precision,0)""")
     types = {(kind, precision): count for kind, precision, count in cursor.fetchall()}
-    assert types == {("datetime", 0): 48 if version == "24" else 39, ("date", 0): 2}, types
+    assert types == {("datetime", 0): {"23": 39, "24": 48, "25": 75, "26": 76, "27": 73}[version], ("date", 0): 2}, types
     cursor.execute("""SELECT COUNT(*), SUM(data_type='json') FROM information_schema.columns
                       WHERE table_schema=DATABASE() AND LEFT(table_name,3)='qd_'""")
-    assert cursor.fetchone() == ((325, 6) if version == "24" else (261, 0))
-    if version == "24":
+    assert cursor.fetchone() == {"23": (261, 0), "24": (325, 6), "25": (470, 14), "26": (480, 15), "27": (458, 13)}[version]
+    if version in ("24", "25", "26", "27"):
         cursor.execute("""SELECT column_type,column_key,extra FROM information_schema.columns
                           WHERE table_schema=DATABASE() AND table_name='qd_api_report' AND column_name='run_order'""")
         assert cursor.fetchone() == ("int unsigned", "PRI", "auto_increment")
@@ -110,6 +113,18 @@ def check_schema(cursor, tables, version):
         for table in qa_diamond.db.V24_COLUMNS:
             cursor.execute(f"SELECT COUNT(*) FROM {table}")
             assert cursor.fetchone() == (0,), table
+    if version in ("25", "26", "27"):
+        catalog = qa_diamond.db.v27.V27_COLUMNS if version == "27" else qa_diamond.db.V25_COLUMNS
+        for table in catalog:
+            cursor.execute(f"SELECT COUNT(*) FROM {table}")
+            assert cursor.fetchone() == (15 if table == "qd_dict_item" else 0,), table
+        cursor.execute("""SELECT type, COUNT(*) FROM qd_dict_item
+                          WHERE revision=1 AND enabled=1 AND updated_by IS NULL GROUP BY type""")
+        assert dict(cursor.fetchall()) == {"执行方式": 3, "测试身份": 4, "评测维度": 8}
+        cursor.execute("""SELECT COUNT(*) FROM information_schema.table_constraints
+                          WHERE constraint_schema=DATABASE() AND table_name='qd_dict_item'
+                            AND constraint_name='chk_dict_sort_order' AND enforced='YES'""")
+        assert cursor.fetchone() == (1,)
     for catalog, field in (("tables", "table_comment"), ("columns", "column_comment")):
         cursor.execute(f"""SELECT DISTINCT table_name FROM information_schema.{catalog}
                            WHERE table_schema=DATABASE() AND COALESCE({field}, '')=''""")
@@ -209,7 +224,7 @@ def compare_upgrade(cursor, options):
     create_database(cursor, "fresh")
     load(cursor, SQL / "schema.sql")
     fresh = describe(cursor)
-    check_schema(cursor, set(fresh), "24")
+    check_schema(cursor, set(fresh), "27")
     create_database(cursor, "upgraded")
     migrations = list((SQL / "legacy" / "common").glob("V*.sql")) + list((SQL / "legacy" / "mysql").glob("V*.sql"))
     for path in sorted(migrations, key=lambda p: int(p.name[1:].split("_")[0])):
@@ -232,24 +247,122 @@ def compare_upgrade(cursor, options):
     check_schema(cursor, set(describe(cursor)), "23")
     assert qa_diamond.create_app(settings).config["SCHEMA_VERSION"] == "23"
     check_migrated_data(cursor)
+    with pytest.raises(pymysql.MySQLError) as wrong_order:
+        load(cursor, V25)
+    assert wrong_order.value.args[0] == 3819
+    cursor.execute("DROP TEMPORARY TABLE qd_v25_check")
     load(cursor, V24)
+    check_schema(cursor, set(describe(cursor)), "24")
+    assert qa_diamond.create_app(settings).config["SCHEMA_VERSION"] == "24"
+    with pytest.raises(pymysql.MySQLError) as wrong_order:
+        load(cursor, V26)
+    assert wrong_order.value.args[0] == 3819
+    cursor.execute("DROP TEMPORARY TABLE qd_v26_check")
+    load(cursor, V25)
+    check_schema(cursor, set(describe(cursor)), "25")
+    assert qa_diamond.create_app(settings).config["SCHEMA_VERSION"] == "25"
+    with pytest.raises(pymysql.MySQLError) as wrong_order:
+        load(cursor, V27)
+    assert wrong_order.value.args[0] == 3819
+    cursor.execute("DROP TEMPORARY TABLE qd_v27_check")
+    load(cursor, V26)
+    check_schema(cursor, set(describe(cursor)), "26")
+    assert qa_diamond.create_app(settings).config["SCHEMA_VERSION"] == "26"
+    load(cursor, V27)
     upgraded = describe(cursor)
-    check_schema(cursor, set(upgraded), "24")
+    check_schema(cursor, set(upgraded), "27")
     assert fresh.keys() == upgraded.keys(), fresh.keys() ^ upgraded.keys()
     for table in fresh:
         assert fresh[table] == upgraded[table], (table, fresh[table], upgraded[table])
     check_migrated_data(cursor)
-    for migration in (V22, V23, V24):
+    for migration in (V22, V23, V24, V25, V26, V27):
         with pytest.raises(pymysql.MySQLError) as error:
             load(cursor, migration)
         assert error.value.args[0] == 3819, error.value  # ER_CHECK_CONSTRAINT_VIOLATED
     assert describe(cursor) == upgraded
     check_migrated_data(cursor)
     app = qa_diamond.create_app(settings)
-    assert app.config["SCHEMA_VERSION"] == "24"
+    assert app.config["SCHEMA_VERSION"] == "27"
     assert app.test_client().get("/actuator/health").status_code == 200
     check_migrated_data(cursor)
-    print("MySQL 新库与 V21 → V22 → V23 → V24 的 39 张表、325 列定义一致，时间、授权、JSON 和版本保护通过。")
+    print("MySQL 新库与 V21 → V22 → V23 → V24 → V25 → V26 → V27 的 49 张表、458 列定义一致，字典、时间、授权、JSON 和版本保护通过。")
+
+
+def check_department_migration(cursor):
+    """Verify the one-time department assignment and legacy evaluation lineage."""
+    create_database(cursor, "org_migration")
+    sources = (*SQL.glob("legacy/common/V*.sql"), *SQL.glob("legacy/mysql/V*.sql"))
+    for path in sorted(sources, key=lambda p: int(p.name[1:].split("_")[0])):
+        load(cursor, path)
+    cursor.execute("""INSERT INTO qd_user(id,username,display_name,password_hash,role_code,created_at,updated_at)
+                      VALUES('u','member','样例','fixture','QA',NOW(),NOW())""")
+    cursor.execute("""INSERT INTO qd_source(id,edition,base_url,organization_id,credential_cipher,created_at)
+                      VALUES ('s','test','https://example.invalid','org','fixture',NOW())""")
+    identifiers = (
+        ("0ff5bf35-2170-4474-a175-3f57d13e16a8", "GTMS", "商业化SCRM"),
+        ("7bb6c0fa-a638-43f3-b7e1-ab94044f0b3f", "ELCU", "CRM项目"),
+        ("unrelated", "OTHER", "其他项目"),
+    )
+    for pid, code, name in identifiers:
+        cursor.execute("""INSERT INTO qd_project(id,source_id,external_id,name,code,source_status,synced_at)
+                          VALUES (%s,'s',%s,%s,%s,'',NOW())""", (pid, code, name, code))
+        for category in ("Req", "Task", "Bug"):
+            key = code + category
+            cursor.execute("""INSERT INTO qd_workitem(id,source_id,project_id,external_id,category,serial_number,
+                              subject,source_status,owner_name,content_hash,synced_at)
+                              VALUES (%s,'s',%s,%s,%s,'1','样例','open','QA','fixture',NOW())""",
+                           (key, pid, key, category))
+    cursor.execute("INSERT INTO qd_business_line VALUES('line','platform','业务','业务',1)")
+    cursor.execute("""INSERT INTO qd_eval_project(id,business_line_id,name,name_key,created_by,created_at,updated_at)
+                      VALUES('proj','line','项目','项目','u',NOW(),NOW())""")
+    cursor.execute("""INSERT INTO qd_eval_agent(id,project_id,agent_key,name,owner_id,created_at,updated_at)
+                      VALUES('a','proj','agent','助手','u',NOW(),NOW())""")
+    cursor.execute("""INSERT INTO qd_eval_revision(id,project_id,agent_id,kind,asset_key,version_no,title,stage,
+                      schema_version,body_json,content_hash,created_by,created_at,updated_at)
+                      VALUES('r','proj','a','build','k',1,'v1','published','1','{}','hash','u',NOW(),NOW())""")
+    cursor.execute("""INSERT INTO qd_eval_action(id,project_id,agent_id,actor_id,action,target_kind,target_id,
+                      dedup_key,request_hash,state,detail_json,created_at)
+                      VALUES('event','proj','a','u','version','build','r','unique','hash','done','{}',NOW())""")
+
+    # A matching internal ID with an unexpected name must stop before the intermediate marker.
+    cursor.execute("UPDATE qd_project SET name='改名' WHERE code='ELCU'")
+    with pytest.raises(pymysql.MySQLError) as mismatch:
+        load(cursor, V26)
+    assert mismatch.value.args[0] == 3819
+    cursor.execute("DROP TEMPORARY TABLE qd_v26_check")
+    cursor.execute("SELECT setting_value FROM qd_setting WHERE setting_key='schema-version'")
+    assert cursor.fetchone() == ("25",)
+    cursor.execute("UPDATE qd_project SET name='CRM项目' WHERE code='ELCU'")
+    load(cursor, V26)
+    cursor.execute("SELECT code,department_id FROM qd_project")
+    assert dict(cursor.fetchall()) == {"GTMS": "platform", "ELCU": "platform", "OTHER": None}
+    cursor.execute("SELECT id,department_id FROM qd_workitem")
+    assert dict(cursor.fetchall()) == {
+        code + category: None if code == "OTHER" else "platform"
+        for _, code, _ in identifiers for category in ("Req", "Task", "Bug")
+    }
+    for table in ("qd_eval_agent", "qd_eval_revision", "qd_eval_action"):
+        cursor.execute(f"SELECT project_id,business_line_id FROM {table}")
+        assert cursor.fetchall() == (("proj", "line"),)
+    cursor.execute("SELECT COUNT(*) FROM qd_role WHERE eval_permissions IS NOT NULL")
+    assert cursor.fetchone() == (0,)
+    cursor.execute("INSERT INTO qd_business_line VALUES('other','platform','其他','其他',1)")
+    cursor.execute("""INSERT INTO qd_eval_agent(id,business_line_id,agent_key,name,owner_id,created_at,updated_at)
+                      VALUES('b','other','agent','助手','u',NOW(),NOW())""")
+    with pytest.raises(pymysql.MySQLError) as conflict:
+        load(cursor, V27)
+    assert conflict.value.args[0] == 3819
+    cursor.execute("DROP TEMPORARY TABLE qd_v27_check")
+    cursor.execute("SELECT setting_value FROM qd_setting WHERE setting_key='schema-version'")
+    assert cursor.fetchone() == ("26",)
+    cursor.execute("UPDATE qd_eval_agent SET agent_key='other' WHERE id='b'")
+    load(cursor, V27)
+    for table in ("qd_eval_agent", "qd_eval_revision", "qd_eval_action"):
+        cursor.execute(f"SELECT DISTINCT department_id FROM {table}")
+        assert cursor.fetchall() == (("platform",),)
+    cursor.execute("SELECT COUNT(*) FROM qd_business_line")
+    assert cursor.fetchone() == (2,)
+    assert not qa_diamond.db.v27.RETIRED.intersection(describe(cursor))
 
 
 def main():
@@ -260,6 +373,7 @@ def main():
     with temporary_mysql() as (cursor, options):
         compare_upgrade(cursor, options)
         compare_flat_departments(cursor)
+        check_department_migration(cursor)
         print("MySQL 表和字段注释检查通过，旧部门升级保留原授权。")
         original = qa_diamond.create_app
         numbers = itertools.count()

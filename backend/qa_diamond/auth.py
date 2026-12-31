@@ -93,22 +93,6 @@ def admin():
         raise Problem(403, "此操作需要系统管理权限")
 
 
-def project_clause(column, args):
-    if g.user["admin_flag"]:
-        return "1=1"
-    args.append(g.user["id"])
-    return f"{column} IN (SELECT project_id FROM qd_user_project WHERE user_id=?)"
-
-
-def require_project(project_id):
-    args = [project_id]
-    scope = project_clause("id", args)
-    project = one("SELECT id FROM qd_project WHERE id=? AND " + scope, *args)
-    if not project:
-        raise Problem(404, "记录不存在或无权访问")
-    return project
-
-
 def _public_identity(user):
     item = camel({field: user[field] for field in USER_FIELDS})
     for key in ("enabled", "adminFlag", "mustChangePassword"):
@@ -118,23 +102,20 @@ def _public_identity(user):
 
 
 def public_users(users):
-    """Load grants for the whole page in two queries."""
+    """Load grants for the whole page with one department query."""
     if not users:
         return []
     by_id = {}
     for user in users:
         item = _public_identity(user)
-        item["projectIds"] = []
         item["departmentIds"] = []
         by_id[user["id"]] = item
     marks = ",".join("?" for _ in by_id)
-    for entity, field in (("project", "projectIds"), ("department", "departmentIds")):
-        grants = rows(f"""
-            SELECT user_id, {entity}_id AS target_id FROM qd_user_{entity}
-            WHERE user_id IN ({marks}) ORDER BY {entity}_id
-        """, *by_id)
-        for grant in grants:
-            by_id[grant["user_id"]][field].append(grant["target_id"])
+    for grant in rows(f"""
+            SELECT user_id, department_id FROM qd_user_department
+            WHERE user_id IN ({marks}) ORDER BY department_id
+        """, *by_id):
+        by_id[grant["user_id"]]["departmentIds"].append(grant["department_id"])
     return list(by_id.values())
 
 

@@ -7,6 +7,7 @@ import pytest
 
 import qa_diamond
 from qa_diamond import db
+from qa_diamond.local_upgrade import portal_schema_v23
 
 
 @pytest.fixture
@@ -21,20 +22,20 @@ def local_app(tmp_path):
 @pytest.fixture
 def database(local_app):
     db.initialize()
-    assert local_app.config["SCHEMA_VERSION"] == "24"
+    assert local_app.config["SCHEMA_VERSION"] == "27"
     return db.connection()
 
 
 def test_full_and_incremental_automation_ddl_match(local_app):
     schema = (db.SQL_DIR / "schema.sql").read_text(encoding="utf-8")
-    migration = (db.SQL_DIR / "migrations/V24__api_automation.sql").read_text(encoding="utf-8")
+    migration = (db.SQL_DIR / "legacy/mysql/V24__api_automation.sql").read_text(encoding="utf-8")
     ddl = migration[migration.index("CREATE TABLE qd_business_line"):migration.rindex("UPDATE qd_setting")]
     start = schema.index("CREATE TABLE qd_business_line")
-    assert ddl == schema[start:schema.index("INSERT INTO qd_setting", start)]
+    assert ddl == schema[start:schema.index("CREATE TABLE qd_dict_item", start)]
 
     # Exercise the shared DDL starting with V23. The MySQL-specific preflight runs in check_mysql.py.
     conn = db.connection()
-    conn.executescript(schema[:start])
+    conn.executescript(portal_schema_v23(schema))
     conn.executescript("""
         INSERT INTO qd_setting VALUES ('schema-version','23');
         INSERT INTO qd_user(id,username,display_name,password_hash,role_code,created_at,updated_at)

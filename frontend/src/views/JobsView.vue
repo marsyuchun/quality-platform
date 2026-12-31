@@ -4,14 +4,14 @@ import { useRouter } from 'vue-router'
 import PageHeading from '../components/PageHeading.vue'
 import JobConfiguration from '../components/JobConfiguration.vue'
 import ExecutionDetails from '../components/ExecutionDetails.vue'
-import { api, action, time, statusName, statusType, type Row } from '../api/client'
+import { api, query, action, time, statusName, statusType, type Row } from '../api/client'
 import { useAuth } from '../stores/auth'
 import { ElMessageBox } from 'element-plus'
 const auth = useAuth(), router = useRouter(), jobs = ref<Row[]>([]), source = ref<Row>({}), projects = ref<Row[]>([]), projectTotal = ref(0), loading = ref(false), busy = ref(''), configurationOpen = ref(false), detailsOpen = ref(false), selectedJob = ref<Row | null>(null), initialRun = ref('')
 const recent = computed(() => jobs.value.filter(job => job.latestRun).sort((a,b) => b.latestRun.startedAt - a.latestRun.startedAt))
 const modeName = (job: Row) => job.kind === 'PROJECT' ? '项目发现' : ({ SELECTED: '选择项目同步', FULL: '全量同步', INCREMENTAL: '增量同步' }[job.syncMode as string] || job.syncMode)
-async function load() { await action(async () => { jobs.value = (await api.get('/jobs')).data; if (auth.user?.adminFlag) source.value = (await api.get('/source')).data; const data = (await api.get('/projects', { params: { pageSize: 1 } })).data; projectTotal.value = data.total }) }
-async function loadProjects() { const all: Row[] = []; let page = 1; while (true) { const data = (await api.get('/projects', { params: { onboarded: true, page: page++, pageSize: 200 } })).data; all.push(...data.items.filter((p: Row) => p.available)); if ((page - 1) * 200 >= data.total) break } projects.value = all }
+async function load() { await action(async () => { jobs.value = (await api.get('/jobs')).data; if (auth.user?.adminFlag) source.value = (await api.get('/source')).data; const data = (await query('/projects', { pageSize: 1 })).data; projectTotal.value = data.total }) }
+async function loadProjects() { const all: Row[] = []; let page = 1; while (true) { const data = (await query('/projects', { page: page++, pageSize: 200 })).data; all.push(...data.items.filter((p: Row) => p.available)); if ((page - 1) * 200 >= data.total) break } projects.value = all }
 async function configure(job: Row) { await action(loadProjects); selectedJob.value = job; configurationOpen.value = true }
 function detail(job: Row, runId = '') { selectedJob.value = job; initialRun.value = runId || job.activeRun?.id || ''; detailsOpen.value = true }
 async function run(job: Row) { busy.value = job.id; await action(async () => { const result = (await api.post(`/jobs/${job.id}/run`)).data; await load(); detail(job, result.runIds[0]) }, '任务已提交'); busy.value = '' }

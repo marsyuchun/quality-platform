@@ -3,12 +3,13 @@ from datetime import datetime, timedelta
 import json
 import re
 
-from flask import Blueprint, g, request
+from flask import Blueprint, g
 
 from . import automation_validation as check
 from .automation_scenes import effective_steps
 from .automation_shared import (NOT_FOUND, asset, encode, environment, json_field, keyword,
                                 page, revision, scoped)
+from .queries import AUTOMATION_SCOPE, PAGE, query_params, query_route
 from .db import BEIJING, Problem, api_value, audit, execute, for_update, is_mysql, now, one, rows, uid
 
 
@@ -175,7 +176,7 @@ def finish(line, body, identifier):
     return _report(_record(line, identifier), at)
 
 
-@bp.get("/automation/reports/<identifier>")
+@query_route(bp, "/automation/reports/<identifier>", AUTOMATION_SCOPE)
 @scoped
 def detail(line, identifier):
     return _report(_record(line, identifier), now())
@@ -183,7 +184,7 @@ def detail(line, identifier):
 
 def _timestamp(key):
     try:
-        stamp = int(request.args[key])
+        stamp = int(query_params[key])
         # DATETIME has second precision. Round both bounds up for a half-open interval.
         return datetime.fromtimestamp((stamp + 999) // 1000, BEIJING).replace(tzinfo=None)
     except (ValueError, OSError, OverflowError):
@@ -211,7 +212,7 @@ def _number_expression():
 
 def _filters(at):
     where, args = [], []
-    state = request.args.get("state")
+    state = query_params.get("state")
     if state in ("INTERRUPTED", "RUNNING"):
         where.append("r.state='RUNNING' AND r.expires_at " + ("<=?" if state == "INTERRUPTED" else ">?"))
         args.append(at)
@@ -220,23 +221,23 @@ def _filters(at):
         args.append(state)
     elif state:
         raise Problem(400, "执行状态无效")
-    if actor := request.args.get("actorId"):
+    if actor := query_params.get("actorId"):
         where.append("r.actor_id=?")
         args.append(actor)
-    if env := request.args.get("environmentId"):
+    if env := query_params.get("environmentId"):
         where.append(json_field("r.snapshot_json", "environmentId") + "=?")
         args.append(env)
-    if service := request.args.get("serviceId"):
+    if service := query_params.get("serviceId"):
         where.append(_service_match(True))
         args.append(service)
-    bounds = {key: _timestamp(key) for key in ("from", "to") if request.args.get(key)}
+    bounds = {key: _timestamp(key) for key in ("from", "to") if query_params.get(key)}
     if len(bounds) == 2 and bounds["from"] >= bounds["to"]:
         raise Problem(400, "时间范围结束点应晚于开始点")
     for key, comparison in (("from", ">="), ("to", "<")):
         if key in bounds:
             where.append(f"r.started_at{comparison}?")
             args.append(bounds[key])
-    if number := request.args.get("executionNo"):
+    if number := query_params.get("executionNo"):
         match = re.fullmatch(r"[0-9]{12}-([0-9]{4,10})", number)
         if not match:
             raise Problem(400, "执行 ID 格式无效")
@@ -265,7 +266,8 @@ def _options(line, source, args):
     return actors, envs
 
 
-@bp.get("/automation/reports")
+@query_route(bp, "/automation/reports",
+             f"{AUTOMATION_SCOPE} q state result actorId environmentId serviceId from to executionNo {PAGE}")
 @scoped
 def reports(line):
     at = now()
@@ -277,7 +279,7 @@ def reports(line):
     args += filters
     states = {"PASSED": "r.passed_count=r.case_count", "FAILED": "r.passed_count=0",
               "PARTIAL": "r.passed_count>0 AND r.passed_count<r.case_count"}
-    result = request.args.get("result")
+    result = query_params.get("result")
     if result and result not in states:
         raise Problem(400, "执行结果无效")
     columns = [f"COUNT(CASE WHEN {expr} THEN 1 END) AS n_{name}" for name, expr in states.items()]

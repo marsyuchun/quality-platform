@@ -1,6 +1,6 @@
 import { computed, onScopeDispose, ref, shallowRef } from 'vue'
 import { ElMessageBox } from 'element-plus'
-import { api } from '../api/client'
+import { api, query } from '../api/client'
 import { useAuth } from '../stores/auth'
 import type { CaseDetail, CaseRow, Catalog, Page, Scope, Service, Stage } from './model'
 import { validateCases, type ApiCase } from './runner'
@@ -32,7 +32,7 @@ export function useServiceOptions(scope: Scope) {
     const found: Service[] = []
     try {
       for (let page = 1; !signal.aborted; page++) {
-        const { data } = await api.get<Page<Service>>(services, { params: { ...scope, page, pageSize: 200 }, signal })
+        const { data } = await query<Page<Service>>(services, { ...scope, page, pageSize: 200 }, { signal })
         found.push(...data.items)
         if (found.length >= data.total || !data.items.length) break
       }
@@ -71,7 +71,7 @@ export async function saveService(scope: Scope, input: string, current?: Service
 }
 
 export async function getCase(scope: Scope, id: string, signal: AbortSignal) {
-  return (await api.get<CaseDetail>(cases + '/' + id, { params: scope, signal })).data
+  return (await query<CaseDetail>(cases + '/' + id, scope, { signal })).data
 }
 
 export async function saveDraft(scope: Scope, serviceId: string, item: ApiCase, row?: CaseRow) {

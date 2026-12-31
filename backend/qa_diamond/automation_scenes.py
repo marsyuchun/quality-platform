@@ -6,6 +6,7 @@ from flask import Blueprint
 from . import automation_validation as check
 from .automation_shared import (NOT_FOUND, asset, can_delete, case_refs, encode, environments,
                                 keyword, page, revision, save_named, scoped)
+from .queries import AUTOMATION_SCOPE, PAGE, query_route
 from .db import Problem, for_update, is_mysql, rows
 
 
@@ -67,7 +68,7 @@ def _scene(line, row, steps, detail=False):
     return data
 
 
-@bp.get("/automation/scenes/<identifier>")
+@query_route(bp, "/automation/scenes/<identifier>", AUTOMATION_SCOPE)
 @scoped
 def scene(line, identifier):
     row = asset("qd_api_scene", identifier, line)
@@ -91,7 +92,7 @@ def save_scene(line, body, identifier=None):
     return _scene(line, asset("qd_api_scene", identifier, line), steps, detail=True)
 
 
-@bp.get("/automation/scenes")
+@query_route(bp, "/automation/scenes", f"{AUTOMATION_SCOPE} sceneName serviceName {PAGE}")
 @scoped
 def scenes(line):
     source = " FROM qd_api_scene s WHERE s.business_line_id=?"

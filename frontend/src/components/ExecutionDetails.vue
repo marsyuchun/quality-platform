@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
-import { api, action, statusName, statusType, time, type Row } from '../api/client'
+import { api, query, action, statusName, statusType, time, type Row } from '../api/client'
 import { useAuth } from '../stores/auth'
 import { ElMessageBox } from 'element-plus'
 const props = defineProps<{ modelValue: boolean; job: Row | null; initialRunId?: string }>()
@@ -37,10 +37,10 @@ async function stop() {
   stopping.value = false
 }
 let polling = false
-async function loadHistory() { if (!props.job) return; const data = (await api.get('/runs', { params: { jobId: props.job.id, page: historyPage.value, pageSize: 8, status: status.value } })).data; history.value = data.items; historyTotal.value = data.total }
+async function loadHistory() { if (!props.job) return; const data = (await query('/runs', { jobId: props.job.id, page: historyPage.value, pageSize: 8, status: status.value })).data; history.value = data.items; historyTotal.value = data.total }
 async function loadDetail() {
   if (!selected.value) return
-  const [run, log] = await Promise.all([api.get(`/runs/${selected.value}`, { params: { projectPage: projectPage.value, pageSize: 5 } }), api.get(`/runs/${selected.value}/logs`, { params: { page: logPage.value, pageSize: 20 } })])
+  const [run, log] = await Promise.all([query(`/runs/${selected.value}`, { projectPage: projectPage.value, pageSize: 5 }), query(`/runs/${selected.value}/logs`, { page: logPage.value, pageSize: 20 })])
   detail.value = run.data; logs.value = log.data.items; logTotal.value = log.data.total
 }
 async function choose(id: string) { selected.value = id; projectPage.value = 1; logPage.value = 1; loading.value = true; await action(loadDetail); loading.value = false }

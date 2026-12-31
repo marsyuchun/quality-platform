@@ -1,10 +1,11 @@
 """Department-scoped automation catalog and environment/service management."""
-from flask import Blueprint, current_app, g, request
+from flask import Blueprint, current_app, g
 
 from . import automation_cases, automation_executions, automation_scenes, automation_validation as check
 from .automation_shared import (NOT_FOUND, asset, authenticated_write, can_delete, case_refs,
                                 encode, environment, environments, keyword, page, payload,
                                 query_id, require_department, revision, save_named, scoped)
+from .queries import AUTOMATION_SCOPE, PAGE, query_params, query_route
 from .db import Problem, audit, execute, for_update, now, one, rows, transaction
 
 
@@ -15,7 +16,7 @@ for module in (automation_cases, automation_scenes, automation_executions):
 
 @bp.before_request
 def require_schema():
-    if current_app.config["SCHEMA_VERSION"] != "24":
+    if current_app.config["SCHEMA_VERSION"] not in ("24", "25", "26", "27"):
         raise Problem(503, "自动化功能需要数据库 V24，请联系管理员完成升级。", "SCHEMA_UPGRADE_REQUIRED")
 
 
@@ -23,13 +24,13 @@ def _line(row):
     return dict(id=row["id"], name=row["name"], departmentId=row["department_id"], revision=row["revision"])
 
 
-@bp.get("/automation/catalog")
+@query_route(bp, "/automation/catalog", AUTOMATION_SCOPE)
 def catalog():
     with transaction():
         department = require_department(query_id("departmentId"))
         lines = rows("SELECT * FROM qd_business_line WHERE department_id=? ORDER BY name,id", department["id"])
         envs = []
-        if "businessLineId" in request.args:
+        if "businessLineId" in query_params:
             identifier = query_id("businessLineId")
             line = next((item for item in lines if item["id"] == identifier), None)
             if not line:
@@ -56,7 +57,7 @@ def save_line(identifier=None):
         else:
             dept_id = check.text(body.get("departmentId"), "部门", 36)
             fields["department_id"] = require_department(dept_id)["id"]
-        if request.args.get("departmentId", dept_id) != dept_id:
+        if query_params.get("departmentId", dept_id) != dept_id:
             raise Problem(404, NOT_FOUND)
         identifier = save_named("qd_business_line", identifier, fields, "业务线")
         return _line(one("SELECT * FROM qd_business_line WHERE id=?", identifier))
@@ -115,7 +116,7 @@ def remove(line, body, identifier, table):
     return {"deleted": True}
 
 
-@bp.get("/automation/services")
+@query_route(bp, "/automation/services", f"{AUTOMATION_SCOPE} q {PAGE}")
 @scoped
 def services(line):
     args = [line["id"]]

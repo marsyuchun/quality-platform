@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { isAxiosError } from 'axios'
-import { api } from '../api/client'
+import { query } from '../api/client'
 import { useAuth } from '../stores/auth'
 import { message } from '../automation/useAutomation'
 import type { BusinessLine, Catalog, Report, Scope } from '../automation/model'
@@ -50,13 +50,11 @@ async function refresh(id = lineId.value) {
   loading.value = true
   error.value = ''
   const department = departmentId.value
-  const query = (businessLineId?: string) => api.get<Catalog>('/automation/catalog', {
-    params: { departmentId: department, businessLineId }, signal,
-  })
+  const readCatalog = (businessLineId?: string) => query<Catalog>('/automation/catalog', { departmentId: department, businessLineId }, { signal })
   try {
     if (!department) return
     if (!id) {
-      const { data } = await query()
+      const { data } = await readCatalog()
       if (signal.aborted) return
       lines.value = data.businessLines.filter(line => line.departmentId === department)
       let last = ''
@@ -64,7 +62,7 @@ async function refresh(id = lineId.value) {
       id = lines.value.find(line => line.id === last)?.id || lines.value[0]?.id || ''
       if (!id) return
     }
-    const { data } = await query(id)
+    const { data } = await readCatalog(id)
     if (signal.aborted) return
     lines.value = data.businessLines.filter(line => line.departmentId === department)
     if (!lines.value.some(line => line.id === id)) throw new Error('当前业务线不可用，请刷新目录')

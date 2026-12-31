@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onMounted, onUnmounted, ref } from 'vue'
+import { computed, defineAsyncComponent, onBeforeMount, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { action, roleName } from '../api/client'
 import { homePath } from '../router'
@@ -43,8 +43,11 @@ async function logout() {
   if (!auth.user) await router.replace('/login')
 }
 
-onMounted(() => {
+// Reset the department scope before the portal can mount its workbench.
+onBeforeMount(() => {
   void auth.loadDepartments()
+})
+onMounted(() => {
   clock = window.setInterval(() => { today.value = new Date() }, 60_000)
   document.addEventListener('click', closeOutside)
   document.addEventListener('focusin', closeOutside)

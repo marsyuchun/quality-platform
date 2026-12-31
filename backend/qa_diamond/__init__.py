@@ -1,12 +1,14 @@
 from datetime import timedelta
 from pathlib import Path
+import json
 import platform
 
 from flask import Flask, jsonify
 from werkzeug.exceptions import HTTPException
 
-from . import auth, automation, db, feishu, projects, runs, system
+from . import auth, automation, db, evaluation, feishu, projects, runs, system
 from .database_policy import check_local_preview
+from .queries import prepare_query
 from .runtime_config import load_settings
 from .sessions import SessionStore
 
@@ -29,6 +31,7 @@ def _mysql_config(env=None):
 
 def create_app(config=None):
     app = Flask(__name__, static_folder=None)
+    app.json.ensure_ascii = False
     # An isolated test configuration must not inherit production credentials or database settings.
     config = config or {}
     env = {} if config.get("TESTING") else load_settings()
@@ -46,6 +49,13 @@ def create_app(config=None):
         PERMANENT_SESSION_LIFETIME=timedelta(minutes=30),
     )
     app.config.update(config)
+    try:
+        targets = json.loads(env.get("QA_EVAL_TARGETS_JSON") or "{}")
+        if not isinstance(targets, dict):
+            raise ValueError
+    except ValueError:
+        raise RuntimeError("请核对 QA_EVAL_TARGETS_JSON 的配置格式") from None
+    app.config.setdefault("EVAL_TARGETS", targets)
     if app.testing and "RUNTIME_DIR" not in config:
         from tempfile import TemporaryDirectory
         app.extensions["runtime"] = TemporaryDirectory(prefix="qa-diamond-")
@@ -63,6 +73,9 @@ def create_app(config=None):
     app.teardown_appcontext(db.close_connection)
     for module in (auth, system, projects, runs, feishu, automation):
         app.register_blueprint(module.bp, url_prefix="/api")
+    app.register_blueprint(evaluation.bp, url_prefix="/api/agent-eval")
+
+    app.before_request(prepare_query)
 
     @app.get("/api/health")
     def health():
@@ -102,6 +115,9 @@ def create_app(config=None):
 
     with app.app_context():
         db.initialize()
+        if app.config["SCHEMA_VERSION"] == "27":
+            from .evaluation.dispatch import recover_interrupted
+            recover_interrupted()
         auth.bootstrap()
         feishu.recover_exports()
     return app

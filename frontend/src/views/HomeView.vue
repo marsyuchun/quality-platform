@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import TaskWorkbench from '../components/TaskWorkbench.vue'
 import { workbenches } from '../router'
+import { useAuth } from '../stores/auth'
 
+const auth = useAuth()
 const cards = [
   { key: 'qa', summary: '查找团队测试规范、实战手册和案例复盘，复用验证方法。', foot: '规范 / 手册 / 复盘' },
   { key: 'delivery', summary: '查看个人和团队的流水线任务，管理项目应用。', foot: '流水线 / 应用管理' },
@@ -13,7 +15,7 @@ const cards = [
 ].map(card => {
   const { title, menu } = workbenches[card.key]
   const first = menu[0]
-  const path = card.key === 'automation' ? '/automation/api' : 'children' in first ? first.children[0].path : first.path
+  const path = card.key === 'agent' ? '/agent' : card.key === 'automation' ? '/automation/api' : 'children' in first ? first.children[0].path : first.path
   return { ...card, title, path }
 })
 </script>
@@ -55,7 +57,13 @@ const cards = [
       </router-link>
     </div>
   </section>
-  <TaskWorkbench class="portal-shell" />
+  <TaskWorkbench v-if="auth.departmentsReady" class="portal-shell" />
+  <section v-else class="portal-shell" aria-labelledby="task-workbench-title">
+    <h2 class="hub-section-title" id="task-workbench-title">任务工作台</h2>
+    <p class="table-panel panel-title muted" role="status">
+      {{ auth.departmentError ? '部门加载失败，请在顶部点击“重试加载部门”。' : '正在加载部门…' }}
+    </p>
+  </section>
 </template>
 
 <style scoped>

@@ -1,25 +1,47 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import PageHeading from '../components/PageHeading.vue'
 import FeishuExportDialog from '../components/FeishuExportDialog.vue'
 import { useAuth } from '../stores/auth'
 import RequirementColumnSettings from '../components/RequirementColumnSettings.vue'
 import RequirementStatusTag from '../components/RequirementStatusTag.vue'
 import WorkitemDetailDialog from '../components/WorkitemDetailDialog.vue'
-import { api, action, explain, type Page, type Row } from '../api/client'
+import { api, query, explain, isNotFound, type Page, type Row } from '../api/client'
 import { requirementColumnValue, type RequirementColumn } from '../api/requirementFields'
 
 const auth = useAuth()
 const exportOpen = ref(false)
-const route = useRoute()
-const viewPath = route.path
+const route = useRoute(), router = useRouter()
+const viewPath = route.matched.at(-1)?.path
 const view = viewPath === '/requirements/follow' ? 'follow' : 'all'
 const projects = ref<Row[]>([]), projectId = ref(''), projectsReady = ref(false)
+const unavailable = computed(() => !!projectId.value && !projects.value.some(p => p.id === projectId.value))
 const rows = ref<Row[]>([]), total = ref(0), page = ref(1), loading = ref(true)
 const queryError = ref('')
 const dialog = ref(false), detailId = ref('')
+const detailKind = ref<'requirement' | 'workitem'>('requirement')
+
+// A task can move to a department where its parent requirement is not visible.
+function openTaskLink() {
+  if (view !== 'follow' || route.matched.at(-1)?.path !== viewPath || unmounted) return
+  const id = route.query.taskId
+  if (typeof id === 'string' && /^[a-zA-Z0-9_-]{1,36}$/.test(id) && !unavailable.value) {
+    detailKind.value = 'workitem'
+    detailId.value = id
+    dialog.value = true
+  } else if (detailKind.value === 'workitem') {
+    dialog.value = false
+  }
+}
+function setDialog(visible: boolean) {
+  dialog.value = visible
+  if (!visible && detailKind.value === 'workitem' && route.query.taskId) {
+    void router.replace({ query: { ...route.query, taskId: undefined } })
+  }
+}
+watch(() => route.query.taskId, () => { if (projectsReady.value) openTaskLink() })
 const columns = ref<RequirementColumn[]>([]), settingsOpen = ref(false)
 const visibleColumns = computed(() => columns.value.filter(column => column.fixed || column.visible))
 const scopeName = computed(() => projects.value.find(project => project.id === projectId.value)?.name || projectId.value || '全部可见项目')
@@ -48,20 +70,24 @@ function showListError(message: string) {
   columns.value = []
   queryError.value = message
 }
+function invalidateProject(id: string) {
+  projects.value = projects.value.filter(p => p.id !== id)
+  // Keep the unavailable ID selected until the user explicitly chooses a new scope.
+  if (id === projectId.value) void changeProject()
+}
 async function load() {
   if (!projectsReady.value || !filtersReady.value) return
   activeQuery?.abort()
-  const query = new AbortController()
-  activeQuery = query
+  const controller = new AbortController()
+  activeQuery = controller
   loading.value = true
   queryError.value = ''
   try {
-    const { data } = await api.get<Page & { columns: RequirementColumn[]; statusOptions: string[] }>('/requirements', {
-      params: { view, page: page.value, projectId: projectId.value, ...appliedFilters.value },
-      paramsSerializer: { indexes: null },
-      signal: query.signal,
-    })
-    if (query.signal.aborted) return
+    const { data } = await query<Page & { columns: RequirementColumn[]; statusOptions: string[] }>('/requirements', {
+      departmentId: auth.activeDepartment?.id, view, page: page.value,
+      projectId: projectId.value || undefined, ...appliedFilters.value,
+    }, { signal: controller.signal })
+    if (controller.signal.aborted) return
     if (!Array.isArray(data.columns) || !data.columns.length || !Array.isArray(data.statusOptions)) {
       showListError('需求列表配置尚未就绪，请稍后重试。')
       return
@@ -71,9 +97,11 @@ async function load() {
     columns.value = data.columns
     statusOptions.value = data.statusOptions
   } catch (error) {
-    if (!query.signal.aborted) showListError('需求查询失败，' + explain(error))
+    if (controller.signal.aborted) return
+    if (projectId.value && isNotFound(error)) return invalidateProject(projectId.value)
+    showListError('需求查询失败，' + explain(error))
   } finally {
-    if (!query.signal.aborted) loading.value = false
+    if (!controller.signal.aborted) loading.value = false
   }
 }
 
@@ -86,29 +114,36 @@ async function changeProject() {
   projectScope = new AbortController()
   activeQuery?.abort()
   settingsOpen.value = false
+  exportOpen.value = false
   dialog.value = false
   rows.value = []
   total.value = 0
   columns.value = []
   statusOptions.value = []
+  savingFilters.value = false
+  saveError.value = ''
   page.value = 1
+  if (unavailable.value) {
+    filtersReady.value = loading.value = false
+    showListError('原项目不可用，请重新选择项目')
+    return
+  }
   if (view === 'all') {
+    filtersReady.value = true
     filters.status = []
     delete appliedFilters.value.status
     return load()
   }
   const { signal } = projectScope
-  savingFilters.value = false
-  saveError.value = ''
   queryError.value = ''
   loading.value = true
   filtersReady.value = false
   appliedFilters.value = {}
   setDraft({})
   try {
-    const { data } = await api.get<{ filters: QueryFilters | null }>('/requirements/follow-query', {
-      params: { projectId: projectId.value }, signal,
-    })
+    const { data } = await query<{ filters: QueryFilters | null }>('/requirements/follow-query', {
+      departmentId: auth.activeDepartment?.id, projectId: projectId.value || undefined,
+    }, { signal })
     if (signal.aborted) return
     const saved = data.filters || {}
     setDraft(saved)
@@ -116,6 +151,7 @@ async function changeProject() {
     filtersReady.value = true
   } catch (error) {
     if (!signal.aborted) {
+      if (projectId.value && isNotFound(error)) return invalidateProject(projectId.value)
       showListError('跟进查询条件读取失败，' + explain(error))
       loading.value = false
     }
@@ -124,6 +160,7 @@ async function changeProject() {
   return load()
 }
 function refresh() {
+  if (!projectsReady.value) return initialize()
   return filtersReady.value ? load() : changeProject()
 }
 function columnsSaved() {
@@ -171,21 +208,24 @@ function clearFilters() {
 async function saveFilters() {
   if (!filtersReady.value || savingFilters.value) return
   const { signal } = projectScope
-  const query = draftQuery()
-  const saved = Object.keys(query).length ? query : null
+  const filtersToSave = draftQuery()
+  const saved = Object.keys(filtersToSave).length ? filtersToSave : null
   saveError.value = ''
   savingFilters.value = true
   try {
-    await api.put('/requirements/follow-query', { filters: saved }, { params: { projectId: projectId.value }, signal })
+    await api.put('/requirements/follow-query', { filters: saved }, { params: { departmentId: auth.activeDepartment?.id, projectId: projectId.value }, signal })
     if (signal.aborted) return
-    appliedFilters.value = query
+    appliedFilters.value = filtersToSave
     ElMessage.success(saved ? '已保存当前查询条件' : '已清除保存的查询条件')
     return firstPage()
   } catch (error) {
-    if (!signal.aborted) saveError.value = explain(error)
+    if (signal.aborted) return
+    if (projectId.value && isNotFound(error)) return invalidateProject(projectId.value)
+    saveError.value = explain(error)
   } finally { if (!signal.aborted) savingFilters.value = false }
 }
 function open(row: Row) {
+  detailKind.value = 'requirement'
   detailId.value = row.id
   dialog.value = true
 }
@@ -193,7 +233,7 @@ function open(row: Row) {
 async function loadProjects() {
   const all: Row[] = []
   for (let page = 1; !unmounted; page++) {
-    const { data } = await api.get<Page>('/projects/options', { params: { pageSize: 200, page } })
+    const { data } = await query<Page>('/projects/options', { departmentId: auth.activeDepartment?.id, pageSize: 200, page })
     all.push(...data.items)
     if (all.length >= data.total || !data.items.length) break
   }
@@ -201,20 +241,28 @@ async function loadProjects() {
 }
 function selectRouteProject() {
   const requested = route.query.projectId
-  const explicitId = Array.isArray(requested) ? requested[0] : requested
-  const eligible = projects.value.filter(project => project.defaultEligible)
-  const named = eligible.filter(project => /^crm(?:\s*项目)?$/i.test(project.name?.trim() || ''))
-  const matches = named.length ? named : eligible.filter(project => /^crm$/i.test(project.code?.trim() || ''))
-  projectId.value = explicitId ?? (matches.length === 1 ? matches[0].id : '')
+  // An unavailable bookmark must not silently change into an unfiltered query.
+  projectId.value = Array.isArray(requested) ? '__invalid__' : requested || ''
+
   return changeProject()
 }
-watch(() => route.query.projectId, () => { if (projectsReady.value && route.path === viewPath) selectRouteProject() })
-onMounted(async () => {
-  await action(loadProjects)
+watch(() => route.query.projectId, () => { if (projectsReady.value && route.matched.at(-1)?.path === viewPath) selectRouteProject() })
+async function initialize() {
+  loading.value = true
+  queryError.value = ''
+  try {
+    await loadProjects()
+  } catch (error) {
+    if (!unmounted) showListError('项目读取失败，' + explain(error))
+    loading.value = false
+    return
+  }
   if (unmounted) return
   projectsReady.value = true
   await selectRouteProject()
-})
+  openTaskLink()
+}
+onMounted(initialize)
 onUnmounted(() => { unmounted = true; projectScope.abort(); activeQuery?.abort() })
 </script>
 <template>
@@ -223,12 +271,14 @@ onUnmounted(() => { unmounted = true; projectScope.abort(); activeQuery?.abort()
       <label for="requirement-project">项目</label>
       <el-select id="requirement-project" v-model="projectId" filterable clearable value-on-clear=""
         placeholder="全部可见项目" :disabled="!projectsReady" @change="changeProject">
+        <el-option v-if="unavailable" :value="projectId" label="原项目不可用" disabled />
         <el-option label="全部可见项目" value="" />
         <el-option v-for="project in projects" :key="project.id" :value="project.id" :label="project.name" />
       </el-select>
     </div>
-    <el-button v-if="view === 'all' && auth.user?.adminFlag" type="primary" @click="exportOpen = true">写入飞书</el-button>
-    <el-button :disabled="!projectsReady || (!filtersReady && loading)" @click="refresh">刷新</el-button>
+    <el-button v-if="view === 'all' && auth.user?.adminFlag" type="primary"
+      :disabled="!projectsReady || unavailable || loading || !!queryError" @click="exportOpen = true">写入飞书</el-button>
+    <el-button :disabled="unavailable || (!filtersReady && loading) || (!projectsReady && loading)" @click="refresh">刷新</el-button>
   </PageHeading>
   <section class="table-panel requirement-filter-panel" aria-label="筛选条件">
     <el-form class="requirement-filters" label-position="top" :disabled="!projectsReady || !filtersReady || savingFilters" @submit.prevent="search">
@@ -277,13 +327,16 @@ onUnmounted(() => { unmounted = true; projectScope.abort(); activeQuery?.abort()
     </div>
     <div v-if="queryError" class="query-error" role="alert">
       <span>{{ queryError }}</span>
-      <el-button size="small" @click="refresh">重试</el-button>
+      <el-button v-if="!unavailable" size="small" @click="refresh">重试</el-button>
     </div>
     <el-table v-else :data="rows" v-loading="loading" :empty-text="Object.keys(appliedFilters).length ? '没有符合筛选条件的需求' : '暂无历史需求'">
       <el-table-column v-for="column in visibleColumns" :key="column.key" :column-key="column.key" :label="column.label"
         :min-width="widths[column.key] || 145" show-overflow-tooltip>
         <template #default="{ row }">
-          <el-button v-if="column.key === 'subject'" link type="primary" @click="open(row)">{{ row.subject }}</el-button>
+          <template v-if="column.key === 'subject'">
+            <el-button link type="primary" @click="open(row)">{{ row.subject }}</el-button>
+            <div class="cell-caption">{{ row.departmentName || '所有登录用户可见' }}</div>
+          </template>
           <RequirementStatusTag v-else-if="column.key === 'sourceStatus'" :status="row.sourceStatus" />
           <el-tag v-else-if="column.key === 'relationsSyncedAt' && row.relationsStale" type="warning">待重试</el-tag>
           <span v-else>{{ requirementColumnValue(row, column) }}</span>
@@ -295,10 +348,10 @@ onUnmounted(() => { unmounted = true; projectScope.abort(); activeQuery?.abort()
     </div>
   </section>
   <FeishuExportDialog v-if="exportOpen && view === 'all' && auth.user?.adminFlag" :project-id="projectId"
-    :project-name="scopeName" @close="exportOpen = false" />
+    :project-name="scopeName" @close="exportOpen = false" @unavailable="invalidateProject" />
   <RequirementColumnSettings v-if="settingsOpen" :columns="columns" :project-id="projectId" :project-name="scopeName" :view="view"
-    @close="settingsOpen = false" @saved="columnsSaved" />
-  <WorkitemDetailDialog v-model="dialog" :item-id="detailId" kind="requirement" />
+    @close="settingsOpen = false" @saved="columnsSaved" @unavailable="invalidateProject" />
+  <WorkitemDetailDialog @changed="load()" :model-value="dialog" :item-id="detailId" :kind="detailKind" @update:model-value="setDialog" />
 </template>
 
 <style scoped>

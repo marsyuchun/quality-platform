@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { isAxiosError } from 'axios'
-import { api } from '../api/client'
+import { query } from '../api/client'
 import type { Execution, Page, Report, Scene, SceneRow, Scope } from '../automation/model'
 import { executePlan, matchesExecution, prepareExecution, type Observation } from '../automation/runner'
 import { finishExecution, loadScene, startExecution } from '../automation/workspace'
@@ -59,9 +59,7 @@ onMounted(async () => {
   try {
     const items: SceneRow[] = []
     for (let page = 1; ; page++) {
-      const { data } = await api.get<Page<SceneRow>>('/automation/scenes', {
-        params: { ...props.scope, page, pageSize: 200 }, signal,
-      })
+      const { data } = await query<Page<SceneRow>>('/automation/scenes', { ...props.scope, page, pageSize: 200 }, { signal })
       items.push(...data.items)
       if (!data.items.length || items.length >= data.total) break
     }

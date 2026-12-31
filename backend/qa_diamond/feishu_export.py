@@ -9,9 +9,10 @@ from decimal import Decimal, InvalidOperation
 from html.parser import HTMLParser
 from zoneinfo import ZoneInfo
 
+from flask import g
+
 from .db import Problem, camel, one, rows, transaction
 from .feishu_client import KEY_FIELD
-from .projects import business_scope
 from .requirement_fields import BASE_COLUMNS, requirement_profiles
 
 
@@ -193,10 +194,18 @@ def _row(item, sources):
     return values
 
 
+def _export_scope(project_id=""):
+    # Explicit admin-only export keeps the approved directory independent from portal read access.
+    if not g.user["admin_flag"]:
+        return "1=0", []
+    where = "EXISTS (SELECT 1 FROM qd_project_scope s WHERE s.project_id=p.id AND s.business_visible=TRUE)"
+    return (where + " AND p.id=?", [project_id]) if project_id else (where, [])
+
+
 def snapshot(project_id):
     with transaction():
-        profiles = requirement_profiles(*business_scope())
-        where, args = business_scope(project_id)
+        profiles = requirement_profiles(*_export_scope())
+        where, args = _export_scope(project_id)
         if project_id and not one("SELECT id FROM qd_project p WHERE " + where, *args):
             raise Problem(404, "记录不存在或无权访问")
         columns, sources = _columns(profiles, project_id)

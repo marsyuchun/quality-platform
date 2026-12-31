@@ -3,9 +3,10 @@ from contextlib import contextmanager
 from functools import wraps
 import json
 
-from flask import g, request
+from flask import g, has_request_context, request
 
 from . import automation_validation as check
+from .queries import is_read_request, query_params
 from .db import (IntegrityError, Problem, audit, execute, for_update, is_mysql,
                  now, one, rows, transaction, uid)
 
@@ -33,14 +34,14 @@ def authenticated_write():
 
 
 def query_id(key):
-    if len(request.args.getlist(key)) != 1:
+    if len(query_params.getlist(key)) != 1:
         raise Problem(400, "请指定唯一的部门和业务线")
-    return check.text(request.args[key], "范围 ID", 36)
+    return check.text(query_params[key], "范围 ID", 36)
 
 
 def _scope_read(sql):
     # Locking reads avoid opening an InnoDB snapshot before acquiring the target row.
-    if is_mysql() and request.method not in ("GET", "HEAD"):
+    if is_mysql() and (not has_request_context() or not is_read_request()):
         return sql + " FOR SHARE"
     return sql
 
@@ -61,7 +62,7 @@ def scoped(handler):
     """Every line-scoped endpoint reads exactly one authorised department and line."""
     @wraps(handler)
     def endpoint(**kwargs):
-        writing = request.method not in ("GET", "HEAD")
+        writing = not is_read_request()
         data = payload() if writing else None
         with authenticated_write() if writing else transaction():
             department = require_department(query_id("departmentId"))
@@ -124,8 +125,8 @@ def save_named(table, identifier, fields, label):
 
 def page(columns, source, args, order, total=None):
     sql = "SELECT " + columns + source + " ORDER BY " + order
-    number = max(1, request.args.get("page", 1, type=int))
-    size = min(200, max(1, request.args.get("pageSize", 20, type=int)))
+    number = max(1, query_params.get("page", 1, type=int))
+    size = min(200, max(1, query_params.get("pageSize", 20, type=int)))
     # Reports already have per-result totals. Do not execute the same search a third time.
     if total is None:
         total = one("SELECT COUNT(*) AS n" + source, *args)["n"]
@@ -135,7 +136,7 @@ def page(columns, source, args, order, total=None):
 
 
 def keyword(key="q", limit=500):
-    value = request.args.get(key, "").strip()
+    value = query_params.get(key, "").strip()
     return check.text(value, "搜索条件", limit).casefold() if value else ""
 
 

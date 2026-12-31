@@ -1,4 +1,4 @@
-import { api } from '../api/client'
+import { api, query } from '../api/client'
 import {
   environmentDraft, sceneDraft, scopeOf, type BusinessLine, type Environment, type EnvironmentDraft,
   type Execution, type Report, type Scene, type SceneDraft, type SceneRow, type Scope, type ServiceConfig,
@@ -42,10 +42,10 @@ export async function removeScene(scene: SceneRow) {
   await api.delete(base + '/scenes/' + scene.id, { params: scopeOf(scene), data: { revision: scene.revision } })
 }
 export async function loadScene(scope: Scope, id: string, signal?: AbortSignal) {
-  return (await api.get<Scene>(base + '/scenes/' + id, { params: scopeOf(scope), signal })).data
+  return (await query<Scene>(base + '/scenes/' + id, scopeOf(scope), { signal })).data
 }
 export async function loadReport(scope: Scope, id: string, signal?: AbortSignal) {
-  return (await api.get<Report>(base + '/reports/' + id, { params: scopeOf(scope), signal })).data
+  return (await query<Report>(base + '/reports/' + id, scopeOf(scope), { signal })).data
 }
 export async function startExecution(scope: Scope, plan: ExecutionPlan, requestId: string) {
   return (await api.post<Execution>(base + '/scenes/' + plan.sceneId + '/executions',

@@ -1,11 +1,12 @@
 """Versioned, reviewable API case templates. All mutations lock the stable case row."""
 import json
 
-from flask import Blueprint, g, request
+from flask import Blueprint, g
 
 from . import automation_validation as check
 from .automation_shared import (NOT_FOUND, asset, case_refs, encode, json_field, keyword,
                                 page, revision, save_named, scoped)
+from .queries import AUTOMATION_SCOPE, PAGE, query_params, query_route
 from .db import Problem, api_value, audit, execute, now, one, rows
 
 
@@ -66,13 +67,13 @@ def _case_rows(line, records, history=False):
     return list(items.values())
 
 
-@bp.get("/automation/cases")
+@query_route(bp, "/automation/cases", f"{AUTOMATION_SCOPE} q serviceId stage effectiveOnly {PAGE}")
 @scoped
 def cases(line):
     query = keyword()
-    service = request.args.get("serviceId")
-    stage = request.args.get("stage")
-    effective = request.args.get("effectiveOnly", "false").lower()
+    service = query_params.get("serviceId")
+    stage = query_params.get("stage")
+    effective = query_params.get("effectiveOnly", "false").lower()
     if effective not in ("true", "false", "0", "1") or (stage and stage not in STAGES):
         raise Problem(400, "用例状态筛选无效")
     args = [line["id"]]
@@ -113,13 +114,13 @@ def _detail(line, identifier):
     return item
 
 
-@bp.get("/automation/cases/<identifier>")
+@query_route(bp, "/automation/cases/<identifier>", AUTOMATION_SCOPE)
 @scoped
 def detail(line, identifier):
     return _detail(line, identifier)
 
 
-@bp.get("/automation/cases/<identifier>/versions/<int:n>")
+@query_route(bp, "/automation/cases/<identifier>/versions/<int:n>", AUTOMATION_SCOPE)
 @scoped
 def version_detail(line, identifier, n):
     asset("qd_api_case", identifier, line)

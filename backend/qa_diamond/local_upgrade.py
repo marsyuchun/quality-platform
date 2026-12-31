@@ -67,12 +67,42 @@ def _rebuild(db, schema, table, definition):
         db.execute(sql)
 
 
-def upgrade(connection, schema_sql, *, exclude):
+def portal_schema_v23(schema_sql):
+    """Use the V23 portal columns when rebuilding an archived millisecond preview.
+
+    V24 and V25 only append tables. V26 adds department scope columns and constraints
+    to three V23 tables. Never use those to reinterpret the old preview's access rules.
+    """
+    before = schema_sql.partition("CREATE TABLE qd_business_line")[0]
+    added = {
+        "qd_project": {"department_id", "revision", "updated_at"},
+        "qd_workitem": {"department_id", "department_revision"},
+        "qd_role": {"eval_permissions", "revision"},
+    }
+    for table, extra in added.items():
+        head, marker, rest = before.partition(f"CREATE TABLE {table} (")
+        body, end, tail = rest.partition("\n)")
+        if not marker or not end:
+            raise RuntimeError(f"缺少历史表结构 {table}，已取消升级")
+        kept = []
+        for line in body.strip("\n").splitlines():
+            col = line.split()[0]
+            if col in extra or col == "CONSTRAINT":
+                continue
+            if table == "qd_project" and col in {"source_id", "external_id", "synced_at"}:
+                line = line.replace(" /*!", " NOT NULL /*!", 1)
+            kept.append(line)
+        before = head + marker + "\n" + "\n".join(kept).rstrip(",") + end + tail
+    return "\n".join(line for line in before.splitlines()
+                     if not line.startswith("CREATE INDEX idx_workitem_department "))
+
+
+def upgrade(connection, schema_sql):
     """Read DDL from an empty database. Never replay the seed data on an existing one."""
     if connection.in_transaction:
         raise RuntimeError("本地预览库升级必须在独立事务内进行")
     with closing(sqlite3.connect(":memory:")) as schema:
-        schema.executescript(schema_sql)
+        schema.executescript(portal_schema_v23(schema_sql))
         # Avoid firing ON DELETE CASCADE while replacing parent tables.
         foreign_keys = connection.execute("PRAGMA foreign_keys").fetchone()[0]
         connection.execute("PRAGMA foreign_keys=OFF")
@@ -83,9 +113,7 @@ def upgrade(connection, schema_sql, *, exclude):
                 if connection.execute("SELECT 1 FROM qd_setting WHERE setting_key='schema-version'").fetchone():
                     return
                 for table, definition in schema.execute("SELECT name,sql FROM sqlite_master WHERE type='table'"):
-                    # This historical conversion finishes at V23. Later tables do not exist in the preview.
-                    if table not in exclude:
-                        _rebuild(connection, schema, table, definition)
+                    _rebuild(connection, schema, table, definition)
                 if connection.execute("PRAGMA foreign_key_check").fetchone():
                     raise RuntimeError("本地预览库存在无效关联，已取消升级")
                 connection.execute("INSERT INTO qd_setting VALUES ('schema-version','23')")

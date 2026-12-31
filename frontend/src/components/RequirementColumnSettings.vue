@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import { useAuth } from '../stores/auth'
 import { computed, ref } from 'vue'
-import { api, explain } from '../api/client'
+import { api, explain, isNotFound } from '../api/client'
 import type { RequirementColumn } from '../api/requirementFields'
 
+const auth = useAuth()
 const props = withDefaults(defineProps<{ columns: RequirementColumn[]; projectId: string; projectName: string; view?: 'all' | 'follow' }>(), { view: 'all' })
-const emit = defineEmits<{ close: []; saved: [] }>()
+const emit = defineEmits<{ close: []; saved: []; unavailable: [projectId: string] }>()
 const selected = ref(props.columns.filter(column => column.fixed || column.visible))
 const selectedKeys = computed(() => new Set(selected.value.map(column => column.key)))
 const choices = computed(() => [...selected.value, ...props.columns.filter(column => !selectedKeys.value.has(column.key))])
@@ -67,9 +69,12 @@ async function save(visibleKeys: string[] | null) {
   saving.value = true
   error.value = ''
   try {
-    await api.put('/requirements/columns', { visibleKeys }, { params: { projectId: props.projectId, view: props.view } })
+    await api.put('/requirements/columns', { visibleKeys }, { params: { departmentId: auth.activeDepartment?.id, projectId: props.projectId, view: props.view } })
     emit('saved')
-  } catch (e) { error.value = explain(e) } finally { saving.value = false }
+  } catch (e) {
+    if (props.projectId && isNotFound(e)) emit('unavailable', props.projectId)
+    else error.value = explain(e)
+  } finally { saving.value = false }
 }
 </script>
 

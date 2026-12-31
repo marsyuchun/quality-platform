@@ -1,13 +1,16 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, watch } from 'vue'
+import { useAuth } from '../stores/auth'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import PageHeading from '../components/PageHeading.vue'
 import RequirementStatusTag from '../components/RequirementStatusTag.vue'
 import WorkitemDetailDialog from '../components/WorkitemDetailDialog.vue'
-import { api, explain, time, type Page, type Row } from '../api/client'
+import { query, explain, isNotFound, time, type Page, type Row } from '../api/client'
 
+const auth = useAuth()
 const route = useRoute()
 const projects = ref<Row[]>([]), projectId = ref(''), projectsReady = ref(false), projectError = ref('')
+const unavailable = computed(() => !!projectId.value && !projects.value.some(p => p.id === projectId.value))
 const rows = ref<Row[]>([]), total = ref(0), page = ref(1), loading = ref(false), queryError = ref('')
 const q = ref(''), status = ref(''), statusOptions = ref<string[]>([])
 const applied = ref({ q: '', status: '' })
@@ -24,16 +27,27 @@ async function load() {
   queryError.value = ''
   rows.value = []
   total.value = 0
+  if (unavailable.value) {
+    loading.value = false
+    queryError.value = '原项目不可用，请重新选择项目'
+    return
+  }
   try {
-    const { data } = await api.get<Page & { statusOptions: string[] }>('/defects', {
-      params: { projectId: projectId.value, ...applied.value, page: page.value, pageSize: 20 }, signal: request.signal,
-    })
+    const { data } = await query<Page & { statusOptions: string[] }>('/defects', {
+      departmentId: auth.activeDepartment?.id, projectId: projectId.value || undefined,
+      ...applied.value, page: page.value, pageSize: 20,
+    }, { signal: request.signal })
     if (request.signal.aborted) return
     rows.value = data.items
     total.value = data.total
     statusOptions.value = data.statusOptions || []
   } catch (error) {
-    if (!request.signal.aborted) queryError.value = '缺陷查询失败，' + explain(error)
+    if (request.signal.aborted) return
+    if (projectId.value && isNotFound(error)) {
+      projects.value = projects.value.filter(p => p.id !== projectId.value)
+      statusOptions.value = []
+      queryError.value = '原项目不可用，请重新选择项目'
+    } else queryError.value = '缺陷查询失败，' + explain(error)
   } finally { if (!request.signal.aborted) loading.value = false }
 }
 function search() {
@@ -66,9 +80,9 @@ async function loadProjects() {
   const all: Row[] = []
   try {
     for (let projectPage = 1; !projectRequest.signal.aborted; projectPage++) {
-      const { data } = await api.get<Page>('/projects/options', {
-        params: { pageSize: 200, page: projectPage }, signal: projectRequest.signal,
-      })
+      const { data } = await query<Page>('/projects/options', {
+        departmentId: auth.activeDepartment?.id, pageSize: 200, page: projectPage,
+      }, { signal: projectRequest.signal })
       all.push(...data.items)
       if (all.length >= data.total || !data.items.length) break
     }
@@ -83,14 +97,12 @@ async function loadProjects() {
 }
 function selectRouteProject() {
   const requested = route.query.projectId
-  const explicitId = Array.isArray(requested) ? requested[0] : requested
-  const eligible = projects.value.filter(project => project.defaultEligible)
-  const named = eligible.filter(project => /^crm(?:\s*项目)?$/i.test(project.name?.trim() || ''))
-  const matches = named.length ? named : eligible.filter(project => /^crm$/i.test(project.code?.trim() || ''))
-  projectId.value = explicitId ?? (matches.length === 1 ? matches[0].id : '')
+  // An unavailable bookmark must not silently change into an unfiltered query.
+  projectId.value = Array.isArray(requested) ? '__invalid__' : requested || ''
+
 }
 watch(() => route.query.projectId, () => {
-  if (!projectsReady.value || route.path !== '/defects') return
+  if (!projectsReady.value || !route.matched.some(record => record.path === '/defects')) return
   selectRouteProject()
   void changeProject()
 })
@@ -102,6 +114,7 @@ onUnmounted(() => { projectRequest.abort(); activeQuery?.abort() })
   <PageHeading section="缺陷管理" title="缺陷管理" description="查看历史缺陷、字段和关联需求">
     <div class="project-scope"><label for="defect-project">项目</label>
       <el-select id="defect-project" v-model="projectId" filterable clearable value-on-clear="" placeholder="全部可见项目" :disabled="!projectsReady" @change="changeProject">
+        <el-option v-if="unavailable" :value="projectId" label="原项目不可用" disabled />
         <el-option label="全部可见项目" value="" /><el-option v-for="project in projects" :key="project.id" :value="project.id" :label="project.name" />
       </el-select>
     </div>
@@ -110,14 +123,15 @@ onUnmounted(() => { projectRequest.abort(); activeQuery?.abort() })
   <div v-if="projectError" class="query-error" role="alert"><span>{{ projectError }}</span><el-button @click="loadProjects">重试</el-button></div>
   <section class="table-panel">
     <div class="panel-title"><h2>历史缺陷</h2><span v-if="!loading && !queryError" class="muted">共 {{ total }} 条</span></div>
-    <el-form class="defect-filters" label-position="top" :disabled="!projectsReady" @submit.prevent="search">
+    <el-form class="defect-filters" label-position="top" :disabled="!projectsReady || unavailable" @submit.prevent="search">
       <el-form-item label="缺陷标题或编号" for="defect-query"><el-input id="defect-query" v-model="q" placeholder="输入标题或编号关键词" clearable /></el-form-item>
       <el-form-item label="缺陷状态"><el-select v-model="status" clearable value-on-clear="" placeholder="全部状态"><el-option label="全部状态" value="" /><el-option v-for="option in statusOptions" :key="option" :label="option" :value="option"><RequirementStatusTag :status="option" /></el-option></el-select></el-form-item>
       <div class="filter-actions"><el-button type="primary" native-type="submit">查询</el-button><el-button @click="clearFilters">重置</el-button></div>
     </el-form>
-    <div v-if="queryError" class="query-error" role="alert"><span>{{ queryError }}</span><el-button @click="load">重试</el-button></div>
+    <div v-if="queryError" class="query-error" role="alert"><span>{{ queryError }}</span><el-button v-if="!unavailable" @click="load">重试</el-button></div>
     <el-table v-else :data="rows" v-loading="loading" row-key="id" :empty-text="applied.q || applied.status ? '没有符合筛选条件的缺陷' : '暂无历史缺陷'">
       <el-table-column label="缺陷名称 / 编号" min-width="280"><template #default="{ row }"><el-button link type="primary" class="defect-link" @click="open(row)">{{ row.subject }}</el-button><div class="cell-caption">{{ row.serialNumber || row.externalId }}</div></template></el-table-column>
+      <el-table-column label="所属部门" min-width="145"><template #default="{ row }">{{ row.departmentName || '所有登录用户' }}</template></el-table-column>
       <el-table-column label="所属项目" prop="projectName" min-width="150" />
       <el-table-column label="状态" min-width="120"><template #default="{ row }"><RequirementStatusTag :status="row.sourceStatus" /></template></el-table-column>
       <el-table-column label="负责人" min-width="110"><template #default="{ row }">{{ row.ownerName || '未分配' }}</template></el-table-column>
@@ -126,7 +140,7 @@ onUnmounted(() => { projectRequest.abort(); activeQuery?.abort() })
     </el-table>
     <div v-if="total" class="pagination"><el-pagination :current-page="page" :total="total" :page-size="20" layout="total, prev, pager, next" @update:current-page="changePage" /></div>
   </section>
-  <WorkitemDetailDialog v-model="dialog" :item-id="detailId" kind="defect" />
+  <WorkitemDetailDialog @changed="load()" v-model="dialog" :item-id="detailId" kind="defect" />
 </template>
 
 <style scoped>

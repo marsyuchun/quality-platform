@@ -27,7 +27,7 @@ export const workbenches: Record<string, Workbench> = {
     title: '测试管理',
     menu: [
       { title: '需求管理', children: [
-        { title: '全部需求', path: '/requirements', description: '查看授权项目的需求、关联任务和缺陷' },
+        { title: '全部需求', path: '/requirements', description: '查看当前部门及未绑定部门的需求、关联任务和缺陷' },
         { title: '任务跟进', path: '/requirements/follow', description: '按当前项目保存的查询条件跟进需求' },
       ] },
       { title: '缺陷管理', path: '/defects', description: '查看项目缺陷与处理进展' },
@@ -40,9 +40,10 @@ export const workbenches: Record<string, Workbench> = {
     title: '系统管理',
     menu: [
       { title: '用户管理', path: '/system/users', description: '管理账号、角色和用户状态', adminOnly: true },
-      { title: '角色管理', path: '/system/roles', description: '管理业务角色和职责' },
+      { title: '角色管理', path: '/system/roles', description: '维护业务角色名称和标识' },
       { title: '部门管理', path: '/system/departments', description: '维护用户可选的部门', adminOnly: true },
-      { title: '项目管理', path: '/system/projects', description: '查看项目编号与同步时间' },
+      { title: '字典管理', path: '/system/dictionary', description: '维护执行方式和评测维度，查看测试身份', adminOnly: true },
+      { title: '项目管理', path: '/system/projects', description: '按部门查看和维护测试项目' },
     ],
   },
   qa: {
@@ -55,7 +56,30 @@ export const workbenches: Record<string, Workbench> = {
   },
   agent: {
     title: 'Agent评测中心',
-    menu: [{ title: '评测实验', path: '/agent', description: '对比候选版本与基线的任务表现' }],
+    menu: [
+      { title: '工作空间', children: [
+        { title: '智能体管理', path: '/agent/agents', description: '维护当前部门的智能体档案、版本号与评测环境' },
+        { title: '评测总览', path: '/agent', description: '查看评测进度、待办与最近执行' },
+        { title: '场景覆盖', path: '/agent/coverage', description: '按业务目标、模块与身份核对场景覆盖情况' },
+      ] },
+      { title: '评测资产', children: [
+        { title: '用例中心', path: '/agent/cases', description: '维护用例、预期、检查项和评测集' },
+        { title: '数据与身份', path: '/agent/data', description: '将业务身份与评测快照、授权范围关联' },
+        { title: '评估器', path: '/agent/evaluators', description: '定义、试算和发布单项判定方法' },
+        { title: '评测方案', path: '/agent/score', description: '维护评分卡模板、用例绑定、评分规则与门禁' },
+      ] },
+      { title: '评测执行', children: [
+        { title: '评测计划', path: '/agent/plans', description: '选择执行方式、方案与用例，预检并冻结评测范围' },
+        { title: '执行记录', path: '/agent/runs', description: '查看执行版本、任务进度与试验明细' },
+        { title: '评测报告', path: '/agent/reports', description: '查看结果、证据、判分依据与版本变化' },
+      ] },
+      { title: '质量管理', children: [
+        { title: '人工复核', path: '/agent/review', description: '依据同一次试验的证据核对判定' },
+        { title: '问题回归', path: '/agent/issues', description: '跟踪问题、修复版本和复验结果' },
+        { title: '发布验收', path: '/agent/release', description: '核对覆盖、门禁和未决问题，留存验收意见' },
+      ] },
+      { title: '体系架构', path: '/agent/map', description: '查看评测能力、流程和证据要求' },
+    ],
   },
   knowledge: {
     title: '知识库',
@@ -104,6 +128,7 @@ const components: Record<string, () => Promise<{ default: import('vue').Componen
   '/automation/api/services': () => import('../views/ApiAutomationView.vue'),
   '/automation/reports': () => import('../views/ApiAutomationView.vue'),
   '/connectors/feishu': () => import('../views/ConnectorsView.vue'),
+  '/system/dictionary': () => import('../evaluation/DictionaryView.vue'),
   '/system/projects': () => import('../views/ProjectsView.vue'),
   '/system/users': () => import('../views/UsersView.vue'),
   '/system/roles': () => import('../views/RolesView.vue'),
@@ -121,7 +146,7 @@ const pages: RouteRecordRaw[] = Object.entries(workbenches).flatMap(([workbench,
     const entries = 'children' in item ? item.children : [item]
     return entries.map(({ title, path, description, adminOnly }) => ({
       path,
-      component: components[path] || workspace,
+      component: workbench === 'agent' ? () => import('../evaluation/AgentWorkspace.vue') : components[path] || workspace,
       meta: { workbench, title, description, adminOnly, group: 'children' in item ? item.title : undefined },
     }))
   }),
@@ -135,6 +160,7 @@ export const router = createRouter({
     { path: '/', redirect: homePath },
     { path: homePath, component: home, meta: { title: '质量门户' } },
     { path: '/automation', redirect: '/automation/api' },
+    { path: '/agent/settings', redirect: '/agent/agents' },
     { path: '/system/configuration', redirect: '/connectors/feishu' },
     ...pages,
     { path: '/:pathMatch(.*)*', redirect: homePath },

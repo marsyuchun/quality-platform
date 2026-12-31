@@ -12,6 +12,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from flask import Blueprint, current_app, g, jsonify
 
 from .auth import admin, json_body
+from .queries import query_route
 from .db import Problem, api_value, audit, camel, execute, for_update, now, one, rows, transaction, uid
 from .feishu_client import IDENTIFIER, KEY_FIELD, FeishuTable, access_token
 from .feishu_export import match_columns, snapshot
@@ -125,10 +126,10 @@ def _validated_documents(documents):
     return result
 
 
-@bp.get(CONFIG)
+@query_route(bp, CONFIG)
 def configuration():
     with transaction():
-        return _public(_configuration(lock=True))
+        return _public(_configuration())
 
 
 @bp.put(CONFIG)
@@ -190,10 +191,10 @@ def _targets():
     ]
 
 
-@bp.get("/requirements/feishu/targets")
+@query_route(bp, "/requirements/feishu/targets")
 def targets():
     with transaction():
-        config = _configuration(lock=True)
+        config = _configuration()
         return {"revision": config["version"], "items": _targets() if config["credential_cipher"] else []}
 
 
@@ -207,7 +208,7 @@ def _result(job):
     }
 
 
-@bp.get(EXPORTS + "/latest")
+@query_route(bp, EXPORTS + "/latest")
 def latest():
     job = one("""
         SELECT * FROM qd_feishu_requirement_export WHERE actor_id=?
@@ -216,7 +217,7 @@ def latest():
     return jsonify(_result(job) if job else None)
 
 
-@bp.get(EXPORTS + "/<job_id>")
+@query_route(bp, EXPORTS + "/<job_id>")
 def detail(job_id):
     job = one("SELECT * FROM qd_feishu_requirement_export WHERE id=? AND actor_id=?", job_id, g.user["id"])
     if not job:
@@ -243,8 +244,11 @@ def submit():
             raise Problem(400, "请选择连接器中配置的飞书多维表格及默认数据表")
         if one("SELECT id FROM qd_feishu_requirement_export WHERE status IN ('QUEUED','RUNNING') LIMIT 1"):
             raise Problem(409, "已有需求写入任务正在执行，请稍后重试")
-        if project and not one("SELECT project_id FROM qd_project_scope WHERE project_id=? AND business_visible=TRUE", project):
-            raise Problem(404, "记录不存在或无权访问")
+        if project:
+            scope = one(for_update("SELECT project_id FROM qd_project_scope WHERE project_id=? AND business_visible=TRUE"),
+                        project)
+            if not scope or scope["project_id"] != project:
+                raise Problem(404, "记录不存在或无权访问")
         created = now()
         # The connector lock serializes submissions, including retries within one second.
         sequence = one("""

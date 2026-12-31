@@ -1,14 +1,16 @@
 <script setup lang="ts">
+import { useAuth } from '../stores/auth'
 import { defineAsyncComponent, onMounted, onUnmounted, ref } from 'vue'
-import { api, explain, type Page, type Row } from '../api/client'
+import { query, explain, type Page, type Row } from '../api/client'
 import { requirementFieldValue } from '../api/requirementFields'
 import RequirementStatusTag from './RequirementStatusTag.vue'
 
+const auth = useAuth()
 const WorkitemDetailDialog = defineAsyncComponent(() => import('./WorkitemDetailDialog.vue'))
 
 const defaultStatus = '进行中'
 const pageSize = 10
-const query = ref('')
+const keyword = ref('')
 const status = ref(defaultStatus)
 const statusOptions = ref([defaultStatus])
 const rows = ref<Row[]>([])
@@ -29,10 +31,9 @@ async function load(targetPage: number) {
   loading.value = true
   error.value = ''
   try {
-    const { data } = await api.get<Page & { statusOptions: string[] }>('/requirements', {
-      params: { ...applied, page: targetPage, pageSize, includeVersions: true, summary: true },
-      signal: current.signal,
-    })
+    const { data } = await query<Page & { statusOptions: string[] }>('/requirements', {
+      departmentId: auth.activeDepartment?.id, ...applied, page: targetPage, pageSize, includeVersions: true, summary: true,
+    }, { signal: current.signal })
     if (current.signal.aborted) return
     rows.value = data.items
     total.value = data.total
@@ -48,12 +49,12 @@ async function load(targetPage: number) {
 }
 
 function search() {
-  applied = { q: query.value.trim(), status: status.value }
+  applied = { q: keyword.value.trim(), status: status.value }
   return load(1)
 }
 
 function reset() {
-  query.value = ''
+  keyword.value = ''
   status.value = defaultStatus
   return search()
 }
@@ -73,7 +74,7 @@ onUnmounted(() => request?.abort())
     <div class="table-panel">
       <el-form class="task-filters" label-position="top" aria-label="筛选需求" @submit.prevent="search">
         <el-form-item label="关键词" for="task-query">
-          <el-input id="task-query" v-model="query" placeholder="需求名称或编号" clearable @clear="search" />
+          <el-input id="task-query" v-model="keyword" placeholder="需求名称或编号" clearable @clear="search" />
         </el-form-item>
         <el-form-item label="需求状态">
           <el-select v-model="status" placeholder="全部状态" @change="search">
@@ -112,7 +113,7 @@ onUnmounted(() => request?.abort())
         </div>
       </div>
     </div>
-    <WorkitemDetailDialog v-if="detailId" v-model="detailOpen" :item-id="detailId" kind="requirement" />
+    <WorkitemDetailDialog @changed="load(page)" v-if="detailId" v-model="detailOpen" :item-id="detailId" kind="requirement" />
   </section>
 </template>
 

@@ -16,8 +16,11 @@ from flask import current_app, g, has_request_context, request
 import pymysql
 from pymysql.constants.SERVER_STATUS import SERVER_STATUS_IN_TRANS
 
+from . import schema_v25 as v25, schema_v26 as v26, schema_v27 as v27
+from .schema_v25 import V25_COLUMNS
+
 SQL_DIR = Path(__file__).resolve().parents[2] / "database"
-SCHEMA_VERSION = "24"
+SCHEMA_VERSION = "27"
 V24_COLUMNS = {
     "qd_business_line": "id department_id name name_key revision",
     "qd_api_environment": ("id business_line_id name name_key base_url timeout_ms variables_json "
@@ -328,8 +331,8 @@ def _local_script(script):
             statement = ""
 
 
-def _check_automation_indexes():
-    marks = ",".join("?" for _ in V24_COLUMNS)
+def _check_indexes(version, tables, required_unique, required_indexes):
+    marks = ",".join("?" for _ in tables)
     if is_mysql():
         indexes = rows(f"""
             SELECT table_name AS tbl, index_name AS idx, column_name AS col, non_unique=0 AS uq,
@@ -337,66 +340,71 @@ def _check_automation_indexes():
             FROM information_schema.statistics
             WHERE table_schema=DATABASE() AND table_name IN ({marks})
             ORDER BY table_name, index_name, seq_in_index
-        """, *V24_COLUMNS)
+        """, *tables)
     else:
         indexes = rows(f"""
             SELECT t.name AS tbl, i.name AS idx, c.name AS col, i."unique" AS uq, i.origin='pk' AS pk
             FROM sqlite_master t JOIN pragma_index_list(t.name) i JOIN pragma_index_info(i.name) c
             WHERE t.type='table' AND t.name IN ({marks})
             ORDER BY t.name, i.name, c.seqno
-        """, *V24_COLUMNS)
+        """, *tables)
     named, unique, primary = {}, {}, {}
     for entry in indexes:
         target = primary if entry["pk"] else unique if entry["uq"] else named
         target.setdefault((entry["tbl"], entry["idx"]), []).append(entry["col"] or "")
     # SQLite stores the report's INTEGER PRIMARY KEY directly in the rowid.
-    expected = {table: ["id"] for table in V24_COLUMNS}
-    expected["qd_api_case_version"] = ["case_id", "version_no"]
-    if is_mysql():
-        expected["qd_api_report"] = ["run_order"]
-    else:
-        del expected["qd_api_report"]
+    expected = {table: ["id"] for table in tables}
+    if "qd_role" in tables:
+        expected["qd_role"] = ["code"]
+    if version == "24":
+        expected["qd_api_case_version"] = ["case_id", "version_no"]
+        if is_mysql():
+            expected["qd_api_report"] = ["run_order"]
+        else:
+            del expected["qd_api_report"]
     if {table: names for (table, _), names in primary.items()} != expected:
-        raise RuntimeError("数据库 V24 主键不完整，请核对 database/README.md")
+        raise RuntimeError(f"数据库 V{version} 主键不完整，请核对 database/README.md")
     keys = {(table, " ".join(names)) for (table, _), names in unique.items()}
-    if not V24_UNIQUE_KEYS <= keys or any(named.get(idx) != names.split() for idx, names in V24_INDEXES.items()):
-        raise RuntimeError("数据库 V24 业务线或自动化索引不完整，请核对 database/README.md")
+    if not required_unique <= keys or any(named.get(idx) != names.split() for idx, names in required_indexes.items()):
+        raise RuntimeError(f"数据库 V{version} 索引不完整，请核对 database/README.md")
 
 
-def _check_automation_references():
-    marks = ",".join("?" for _ in V24_COLUMNS)
+def _check_references(version, tables, references):
+    marks = ",".join("?" for _ in tables)
     if is_mysql():
         links = rows(f"""
             SELECT k.table_name AS tbl, k.column_name AS col, k.referenced_table_name AS parent_tbl,
-                   k.referenced_column_name AS parent_col, r.delete_rule AS on_delete
+                   k.referenced_column_name AS parent_col, r.delete_rule AS on_delete, r.update_rule AS on_update
             FROM information_schema.key_column_usage k JOIN information_schema.referential_constraints r
               ON r.constraint_schema=k.constraint_schema AND r.table_name=k.table_name
              AND r.constraint_name=k.constraint_name
             WHERE k.table_schema=DATABASE() AND k.table_name IN ({marks})
-        """, *V24_COLUMNS)
+        """, *tables)
     else:
         links = rows(f"""
-            SELECT t.name AS tbl, f."from" AS col, f."table" AS parent_tbl, f."to" AS parent_col, f.on_delete
+            SELECT t.name AS tbl, f."from" AS col, f."table" AS parent_tbl, f."to" AS parent_col, f.on_delete, f.on_update
             FROM sqlite_master t JOIN pragma_foreign_key_list(t.name) f
             WHERE t.type='table' AND t.name IN ({marks})
-        """, *V24_COLUMNS)
-    required = {(table, col) for table, cols in V24_COLUMNS.items() for col in cols.split() if col in V24_REFERENCES}
+        """, *tables)
+    required = {(table, col) for table, cols in tables.items() for col in cols.split() if col in references}
     for item in links:
         key = (item["tbl"], item["col"])
         allowed = {"SET NULL"} if key in V24_NULLABLE else {"RESTRICT", "NO ACTION"}
-        if (key in required and item["parent_tbl"] == V24_REFERENCES[key[1]]
-                and item["parent_col"] == "id" and item["on_delete"] in allowed):
+        if (key in required and item["parent_tbl"] == references[key[1]]
+                and item["parent_col"] == "id" and item["on_delete"] in allowed
+                and item["on_update"] in {"RESTRICT", "NO ACTION"}):
             required.remove(key)
         else:
-            raise RuntimeError("数据库 V24 外键定义不匹配，请核对 database/README.md")
+            raise RuntimeError(f"数据库 V{version} 外键定义不匹配，请核对 database/README.md")
     if required:
-        raise RuntimeError("数据库 V24 缺少外键，请核对 database/README.md")
+        raise RuntimeError(f"数据库 V{version} 缺少外键，请核对 database/README.md")
 
 
 def _check_schema(version):
     if is_mysql():
         columns = rows("""
-            SELECT table_name AS tbl, column_name AS col, data_type='json' AS is_json, is_nullable='YES' AS nullable,
+            SELECT column_type AS field_type, column_default AS default_value,
+                   table_name AS tbl, column_name AS col, data_type='json' AS is_json, is_nullable='YES' AS nullable,
                    (column_type='int unsigned' AND extra='auto_increment') AS auto_id,
                    (data_type='datetime' AND datetime_precision=0) AS clock
             FROM information_schema.columns WHERE table_schema=DATABASE() AND LEFT(table_name,3)='qd_'
@@ -404,7 +412,8 @@ def _check_schema(version):
         """)
     else:
         columns = rows("""
-            SELECT t.name AS tbl, c.name AS col, UPPER(c.type)='JSON' AS is_json, UPPER(c.type)='DATETIME' AS clock,
+            SELECT c.type AS field_type, c.dflt_value AS default_value,
+                   t.name AS tbl, c.name AS col, UPPER(c.type)='JSON' AS is_json, UPPER(c.type)='DATETIME' AS clock,
                    c."notnull"=0 AS nullable, (c.pk=1 AND UPPER(c.type)='INTEGER') AS auto_id
             FROM sqlite_master t JOIN pragma_table_info(t.name) c
             WHERE t.type='table' AND substr(t.name,1,3)='qd_'
@@ -414,7 +423,7 @@ def _check_schema(version):
     for column in columns:
         fields.setdefault(column["tbl"], []).append(column["col"])
     clocks = sum(bool(column["clock"]) for column in columns)
-    if version == "24":
+    if version in ("24", "25", "26", "27"):
         for table, names in V24_COLUMNS.items():
             if fields.get(table) != names.split():
                 raise RuntimeError(f"数据库 V24 缺少表或字段不匹配：{table}，请核对 database/README.md")
@@ -426,15 +435,49 @@ def _check_schema(version):
                     or bool(c["nullable"]) != ((c["tbl"], name) in V24_NULLABLE)
                     or bool(c["auto_id"]) != (name == "run_order")):
                 raise RuntimeError(f"数据库 V24 字段定义不匹配：{c['tbl']}.{name}，请核对 database/README.md")
-        _check_automation_indexes()
-        _check_automation_references()
+        _check_indexes("24", V24_COLUMNS, V24_UNIQUE_KEYS, V24_INDEXES)
+        _check_references("24", V24_COLUMNS, V24_REFERENCES)
     elif fields.keys() & V24_COLUMNS.keys():
         raise RuntimeError("数据库 V23 已存在部分 V24 结构，请核对 database/README.md")
+    if version in ("26", "27"):
+        for table, names in v26.PORTAL_COLUMNS.items():
+            if fields.get(table) != names.split():
+                raise RuntimeError(f"数据库 V26 字段不匹配：{table}，请核对 database/README.md")
+        _check_indexes("26", v26.PORTAL_COLUMNS, v26.PORTAL_UNIQUE_KEYS, v26.PORTAL_INDEXES)
+        _check_references("26", {"qd_project": v26.PORTAL_COLUMNS["qd_project"]},
+                          {"source_id": "qd_source", "department_id": "qd_department"})
+        _check_references("26", {"qd_workitem": v26.PORTAL_COLUMNS["qd_workitem"]},
+                          {"project_id": "qd_project", "department_id": "qd_department"})
+    if version in ("25", "26", "27"):
+        if version == "27" and fields.keys() & v27.RETIRED:
+            raise RuntimeError("数据库 V27 仍有旧评测项目表，请核对 database/README.md")
+        tables, validate, unique, indexes, references = {
+            "25": (V25_COLUMNS, v25.valid_column, v25.V25_UNIQUE_KEYS, v25.V25_INDEXES, v25.V25_REFERENCES),
+            "26": (v26.V26_COLUMNS, v26.valid_column, v26.V26_UNIQUE_KEYS, v26.V26_INDEXES, v25.V25_REFERENCES),
+            "27": (v27.V27_COLUMNS, v27.valid_column, v27.V27_UNIQUE_KEYS, v27.V27_INDEXES, v27.V27_REFERENCES),
+        }[version]
+        for table, names in tables.items():
+            if fields.get(table) != names.split():
+                raise RuntimeError(f"数据库 V{version} 缺少表或字段不匹配：{table}，请核对 database/README.md")
+        for c in columns:
+            if c["tbl"] in tables or (version in ("26", "27") and c["tbl"] in v26.PORTAL_COLUMNS):
+                if not validate(c):
+                    raise RuntimeError(f"数据库 V{version} 字段定义不匹配：{c['tbl']}.{c['col']}，请核对 database/README.md")
+        _check_indexes(version, tables, unique, indexes)
+        _check_references(version, tables, references)
+        required_codes = {(t, code) for t, codes in v25.DICTIONARY_CODES.items() for code in codes}
+        present = {(r["type"], r["code"]) for r in rows("SELECT type, code FROM qd_dict_item")}
+        if not required_codes <= present:
+            raise RuntimeError(f"数据库 V{version} 缺少必要字典项，请核对 database/README.md")
+    elif fields.keys() & V25_COLUMNS.keys():
+        raise RuntimeError(f"数据库 V{version} 已存在部分 V25 结构，请核对 database/README.md")
     # V23 includes both the former Java business tables and the Python session/department tables.
-    baseline = fields.keys() - V24_COLUMNS.keys()
+    baseline = fields.keys() - V24_COLUMNS.keys() - V25_COLUMNS.keys()
     required = {"qd_project_scope", "qd_feishu_requirement_export", "qd_role", "qd_user_department", "qd_session"}
-    if (len(baseline) != 32 or sum(len(fields[t]) for t in baseline) != 261 or not required <= baseline
-            or "parent_id" not in fields.get("qd_department", ()) or clocks != (48 if version == "24" else 39)):
+    if (len(baseline) != 32 or sum(len(fields[t]) for t in baseline) != (268 if version in ("26", "27") else 261)
+            or not required <= baseline
+            or "parent_id" not in fields.get("qd_department", ())
+            or clocks != {"23": 39, "24": 48, "25": 75, "26": 76, "27": 73}[version]):
         raise RuntimeError(f"数据库结构或时间列与 V{version} 不一致，请核对 database/README.md")
 
 
@@ -451,11 +494,11 @@ def initialize():
                 _local_script((SQL_DIR / "legacy/upgrade_department_tree.sql").read_text(encoding="utf-8"))
         if not one("SELECT 1 FROM qd_setting WHERE setting_key='schema-version'"):
             from .local_upgrade import upgrade
-            upgrade(connection(), schema, exclude=V24_COLUMNS)
+            upgrade(connection(), schema)
     try:
         row = one("SELECT setting_value FROM qd_setting WHERE setting_key='schema-version'")
-        if not row or row["setting_value"] not in ("23", SCHEMA_VERSION):
-            raise RuntimeError(f"需要完整的数据库 V23 或 V{SCHEMA_VERSION}，请按 database/README.md 核对并升级")
+        if not row or row["setting_value"] not in ("23", "24", "25", "26", SCHEMA_VERSION):
+            raise RuntimeError(f"需要完整的数据库 V23、V24、V25、V26 或 V{SCHEMA_VERSION}，请按 database/README.md 核对并升级")
         version = row["setting_value"]
         _check_schema(version)
         current_app.config["SCHEMA_VERSION"] = version

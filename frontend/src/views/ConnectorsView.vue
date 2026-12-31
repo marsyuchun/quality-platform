@@ -3,7 +3,7 @@ import { onMounted, reactive, ref, computed } from 'vue'
 import ConnectorCard from '../components/ConnectorCard.vue'
 import ConnectorEditor from '../components/ConnectorEditor.vue'
 import PageHeading from '../components/PageHeading.vue'
-import { api, explain } from '../api/client'
+import { api, query, explain } from '../api/client'
 import type { FeishuDocument } from '../api/feishu'
 
 type Config = {
@@ -28,7 +28,7 @@ const editing = ref(false)
 async function load(checkVersion = false) {
   card.loading = true
   try {
-    const { data } = await api.get<Config>(path)
+    const { data } = await query<Config>(path)
     if (checkVersion && data.revision !== card.config.revision) {
       card.feedback = ''
       card.error = '连接器配置已变更，请重新测试。'

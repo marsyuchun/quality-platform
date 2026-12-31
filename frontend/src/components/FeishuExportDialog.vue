@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { api, explain } from '../api/client'
+import { api, query, explain, isNotFound } from '../api/client'
 
 type Target = { name: string; documentToken: string; tableId: string }
 type ExportJob = {
@@ -9,7 +9,7 @@ type ExportJob = {
   documentToken: string; tableId: string; targetName: string; projectId?: string
 }
 const props = defineProps<{ projectId: string; projectName: string }>()
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: []; unavailable: [projectId: string] }>()
 const path = '/requirements/feishu'
 const controller = new AbortController()
 const { signal } = controller
@@ -19,17 +19,18 @@ let lastStatusPath = 'latest'
 const targets = ref<Target[]>([])
 const revision = ref<number>()
 const targetKey = (target: Target) => JSON.stringify([target.documentToken, target.tableId])
-const selection = ref(''), selectedProject = ref(''), previousProject = ref('')
+const selection = ref(''), selectedProject = ref<string | undefined>(props.projectId || undefined), previousProject = ref('')
+const unavailableProject = ref('')
 const target = computed(() => targets.value.find(item => targetKey(item) === selection.value))
 const job = ref<ExportJob | null>(null)
 const loading = ref(true), submitting = ref(false), readingStatus = ref(false)
 const loadError = ref(''), statusError = ref(''), submitError = ref('')
 const running = computed(() => job.value?.status === 'QUEUED' || job.value?.status === 'RUNNING')
 const ready = computed(() => !loading.value && !loadError.value && !statusError.value && !readingStatus.value
-  && !submitting.value && !running.value && !!target.value)
+  && !submitting.value && !running.value && !!target.value && selectedProject.value !== undefined)
 const partial = computed(() => job.value?.status === 'FAILED' && (job.value.created > 0 || job.value.updated > 0 || job.value.addedFields.length > 0))
 const previousTarget = computed(() => targets.value.find(item => item.documentToken === job.value?.documentToken && item.tableId === job.value?.tableId))
-const projectLabel = (id?: string) => !id ? '全部项目的需求' : id === props.projectId ? props.projectName : id
+const projectLabel = (id?: string) => !id ? '全部业务可见项目（跨部门）' : id === props.projectId ? props.projectName : id
 const statusLabel = computed(() => {
   if (!job.value) return ''
   if (partial.value) return '部分写入'
@@ -47,7 +48,7 @@ async function readStatus(task = job.value?.id || 'latest') {
   readingStatus.value = true
   try {
     lastStatusPath = task
-    const { data } = await api.get<ExportJob | null>(path + '/exports/' + encodeURIComponent(task), { signal })
+    const { data } = await query<ExportJob | null>(path + '/exports/' + encodeURIComponent(task), {}, { signal })
     if (signal.aborted) return
     job.value = data || null
     statusError.value = ''
@@ -65,7 +66,7 @@ async function initialize() {
   loadError.value = submitError.value = ''
   try {
     const [{ data }] = await Promise.all([
-      api.get<{ items: Target[]; revision: number }>(path + '/targets', { signal }), readStatus('latest'),
+      query<{ items: Target[]; revision: number }>(path + '/targets', {}, { signal }), readStatus('latest'),
     ])
     if (signal.aborted) return
     targets.value = data.items
@@ -96,6 +97,14 @@ async function start() {
     if (!signal.aborted) { job.value = data; waitForProgress() }
   } catch (error) {
     if (!signal.aborted) {
+      if (payload.projectId && isNotFound(error)) {
+        unavailableProject.value = payload.projectId
+        previousProject.value = ''
+        selectedProject.value = undefined
+        submitError.value = '原项目不可用，请重新选择写入范围'
+        emit('unavailable', payload.projectId)
+        return
+      }
       submitError.value = explain(error)
       await readStatus('latest')
     }
@@ -125,13 +134,13 @@ onUnmounted(() => { controller.abort(); clearTimeout(pollTimer) })
         </el-form-item>
         <el-form-item label="写入范围">
           <el-radio-group v-model="selectedProject" aria-label="写入范围">
-            <el-radio-button value="">全部项目的需求</el-radio-button>
+            <el-radio-button value="">全部业务可见项目（跨部门）</el-radio-button>
             <el-radio-button v-if="projectId" :value="projectId">仅当前项目 · {{ projectName }}</el-radio-button>
             <el-radio-button v-if="previousProject && previousProject !== projectId" :value="previousProject">上次项目 · {{ previousProject }}</el-radio-button>
           </el-radio-group>
         </el-form-item>
       </el-form>
-      <p class="hint">写入所选范围的全部需求，忽略列表筛选和分页。系统按字段名称或别名自动匹配，补建缺少的列，并按平台需求 ID 新增或更新记录。</p>
+      <p class="hint">请确认写入范围。所选项目的全部需求均会写入，不受当前部门、列表筛选和分页限制。系统按字段名称或别名自动匹配，补建缺少的列，并按平台需求 ID 新增或更新记录。</p>
     </template>
     <section v-if="job" class="job" aria-label="最近写入任务">
       <h3>最近任务 <el-tag :type="job.status === 'FAILED' ? 'danger' : job.status === 'SUCCESS' ? 'success' : 'info'">{{ statusLabel }}</el-tag></h3>
@@ -139,7 +148,8 @@ onUnmounted(() => { controller.abort(); clearTimeout(pollTimer) })
       <p aria-live="polite">已处理 {{ job.processed }} / {{ job.total }} 条，新增 {{ job.created }} 条，更新 {{ job.updated }} 条。</p>
       <p v-if="job.addedFields.length">已建列：{{ job.addedFields.join('、') }}</p>
       <p v-if="job.error" class="error-text" role="alert">{{ job.error }}</p>
-      <template v-if="job.status === 'FAILED' && !loading && !loadError">
+      <p v-if="job.projectId && job.projectId === unavailableProject" class="hint">上次项目不可用，无法沿用原范围。</p>
+      <template v-else-if="job.status === 'FAILED' && !loading && !loadError">
         <p class="hint">{{ previousTarget ? '可重新使用上次目标表和范围，再点击「确认写入」。' : '原目标表已移出连接器配置。请先恢复配置，或选择其他目标表。' }}</p>
         <el-button v-if="previousTarget" size="small" :disabled="submitting" @click="useFailedScope">使用上次目标和范围</el-button>
       </template>

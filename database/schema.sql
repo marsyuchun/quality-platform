@@ -1,4 +1,4 @@
--- QA Diamond V24 全量建表，仅用于空库。时间按北京时间存储，精确到秒。
+-- QA Diamond V27 全量建表，仅用于空库。时间按北京时间存储，精确到秒。
 /*! SET @qd_previous_time_zone = @@SESSION.time_zone */;
 /*! SET SESSION time_zone = '+08:00' */;
 
@@ -37,10 +37,28 @@ CREATE TABLE qd_setting (
     setting_value TEXT NOT NULL /*! COMMENT '配置值' */
 ) /*! COMMENT='系统配置' */;
 
+CREATE TABLE qd_department (
+    id VARCHAR(36) PRIMARY KEY /*! COMMENT '部门 ID' */,
+    name VARCHAR(40) NOT NULL /*! COMMENT '部门名称' */,
+    name_key VARCHAR(120) NOT NULL UNIQUE /*! COMMENT '名称去重键' */,
+    created_at DATETIME NOT NULL /*! COMMENT '创建时间' */,
+    parent_id VARCHAR(36) /*! COMMENT '上级部门 ID（总部为空）' */,
+    CONSTRAINT fk_department_parent FOREIGN KEY (parent_id) REFERENCES qd_department(id)
+) /*! COMMENT='部门组织树' */;
+
+CREATE INDEX idx_department_parent ON qd_department(parent_id);
+
+-- 初始组织沿用门户示例，可在系统管理中调整。层级由上级 ID 推导，不限制层数。
+INSERT INTO qd_department(id, name, name_key, parent_id, created_at) VALUES
+    ('hq', '总部', '总部', NULL, CURRENT_TIMESTAMP),
+    ('platform', '通用中台事业群', '通用中台事业群', 'hq', CURRENT_TIMESTAMP),
+    ('industry', '行业应用事业群', '行业应用事业群', 'hq', CURRENT_TIMESTAMP),
+    ('engineering', '研发效能部', '研发效能部', 'platform', CURRENT_TIMESTAMP);
+
 CREATE TABLE qd_project (
     id VARCHAR(36) PRIMARY KEY /*! COMMENT '项目 ID' */,
-    source_id VARCHAR(36) NOT NULL /*! COMMENT '数据源 ID' */,
-    external_id VARCHAR(128) NOT NULL /*! COMMENT '云效项目 ID' */,
+    source_id VARCHAR(36) /*! COMMENT '数据源 ID，手工项目为空' */,
+    external_id VARCHAR(128) /*! COMMENT '外部项目 ID，手工项目为空' */,
     name VARCHAR(255) NOT NULL /*! COMMENT '项目名称' */,
     code VARCHAR(128) NOT NULL /*! COMMENT '项目编号' */,
     source_status VARCHAR(128) NOT NULL /*! COMMENT '云效项目状态' */,
@@ -49,11 +67,17 @@ CREATE TABLE qd_project (
     available BOOLEAN NOT NULL DEFAULT TRUE /*! COMMENT '是否可访问' */,
     onboarding_version BIGINT NOT NULL DEFAULT 1 /*! COMMENT '接入版本' */,
     onboarded_at DATETIME /*! COMMENT '最近接入时间' */,
-    synced_at DATETIME NOT NULL /*! COMMENT '最近同步时间' */,
+    synced_at DATETIME /*! COMMENT '最近同步时间，手工项目为空' */,
     requirement_fields_version BIGINT NOT NULL DEFAULT 0 /*! COMMENT '需求字段配置版本' */,
+    department_id VARCHAR(36) /*! COMMENT '所属部门 ID，未归属的旧项目为空' */,
+    revision INT NOT NULL DEFAULT 1 /*! COMMENT '项目修订号' */,
+    updated_at DATETIME /*! COMMENT '项目最近维护时间' */,
     UNIQUE (source_id, external_id),
-    FOREIGN KEY (source_id) REFERENCES qd_source(id)
-) /*! COMMENT='云效项目' */;
+    CONSTRAINT uk_project_code UNIQUE (code),
+    CONSTRAINT uk_project_department_name UNIQUE (department_id, name),
+    FOREIGN KEY (source_id) REFERENCES qd_source(id),
+    CONSTRAINT fk_project_department FOREIGN KEY (department_id) REFERENCES qd_department(id)
+) /*! COMMENT='测试项目' */;
 
 CREATE TABLE qd_user_project (
     user_id VARCHAR(36) NOT NULL /*! COMMENT '用户 ID' */,
@@ -89,8 +113,11 @@ CREATE TABLE qd_workitem (
     priority TEXT /*! COMMENT '优先级' */,
     test_submission_date DATE /*! COMMENT '提测日期' */,
     raw_fields_json LONGTEXT /*! COMMENT '云效原始字段快照' */,
+    department_id VARCHAR(36) /*! COMMENT '独立所属部门 ID，空表示所有登录用户可见' */,
+    department_revision INT NOT NULL DEFAULT 1 /*! COMMENT '工作项归属修订号' */,
     UNIQUE (source_id, external_id),
-    FOREIGN KEY (project_id) REFERENCES qd_project(id)
+    FOREIGN KEY (project_id) REFERENCES qd_project(id),
+    CONSTRAINT fk_workitem_department FOREIGN KEY (department_id) REFERENCES qd_department(id)
 ) /*! COMMENT='工作项（需求、任务、缺陷）' */;
 
 CREATE TABLE qd_relation (
@@ -368,6 +395,7 @@ CREATE INDEX idx_connector_mapping_provider ON qd_connector_mapping(provider, up
 CREATE INDEX idx_feishu_requirement_page ON qd_feishu_requirement(snapshot_id, record_index);
 CREATE INDEX idx_workitem_planned_finish ON qd_workitem(project_id, category, planned_finish);
 CREATE INDEX idx_workitem_project_status ON qd_workitem(project_id, category, source_status);
+CREATE INDEX idx_workitem_department ON qd_workitem(department_id, category, source_modified, id);
 CREATE INDEX idx_feishu_export_status ON qd_feishu_requirement_export(status);
 CREATE INDEX idx_feishu_export_actor_time ON qd_feishu_requirement_export(actor_id, created_at, submit_order);
 
@@ -378,31 +406,15 @@ CREATE TABLE qd_role (
     name VARCHAR(40) NOT NULL /*! COMMENT '角色名称' */,
     name_key VARCHAR(120) NOT NULL UNIQUE /*! COMMENT '名称去重键' */,
     built_in BOOLEAN NOT NULL DEFAULT FALSE /*! COMMENT '是否内置' */,
-    created_at DATETIME NOT NULL /*! COMMENT '创建时间' */
+    created_at DATETIME NOT NULL /*! COMMENT '创建时间' */,
+    eval_permissions JSON /*! COMMENT '评测操作权限集合，空表示无附加权限' */,
+    revision INT NOT NULL DEFAULT 1 /*! COMMENT '角色修订号' */
 ) /*! COMMENT='业务角色' */;
 
 INSERT INTO qd_role(code, name, name_key, built_in, created_at) VALUES
     ('DEV', '研发', '研发', TRUE, CURRENT_TIMESTAMP),
     ('QA', '测试', '测试', TRUE, CURRENT_TIMESTAMP),
     ('PM', '产品', '产品', TRUE, CURRENT_TIMESTAMP);
-
-CREATE TABLE qd_department (
-    id VARCHAR(36) PRIMARY KEY /*! COMMENT '部门 ID' */,
-    name VARCHAR(40) NOT NULL /*! COMMENT '部门名称' */,
-    name_key VARCHAR(120) NOT NULL UNIQUE /*! COMMENT '名称去重键' */,
-    created_at DATETIME NOT NULL /*! COMMENT '创建时间' */,
-    parent_id VARCHAR(36) /*! COMMENT '上级部门 ID（总部为空）' */,
-    CONSTRAINT fk_department_parent FOREIGN KEY (parent_id) REFERENCES qd_department(id)
-) /*! COMMENT='部门组织树' */;
-
-CREATE INDEX idx_department_parent ON qd_department(parent_id);
-
--- 初始组织沿用门户示例，可在系统管理中调整。层级由上级 ID 推导，不限制层数。
-INSERT INTO qd_department(id, name, name_key, parent_id, created_at) VALUES
-    ('hq', '总部', '总部', NULL, CURRENT_TIMESTAMP),
-    ('platform', '通用中台事业群', '通用中台事业群', 'hq', CURRENT_TIMESTAMP),
-    ('industry', '行业应用事业群', '行业应用事业群', 'hq', CURRENT_TIMESTAMP),
-    ('engineering', '研发效能部', '研发效能部', 'platform', CURRENT_TIMESTAMP);
 
 CREATE TABLE qd_user_department (
     user_id VARCHAR(36) NOT NULL /*! COMMENT '用户 ID' */,
@@ -556,6 +568,257 @@ CREATE INDEX idx_api_report_line ON qd_api_report(business_line_id);
 CREATE INDEX idx_api_report_environment ON qd_api_report(environment_id, started_at, run_order);
 CREATE INDEX idx_api_report_latest ON qd_api_report(scene_id, environment_id, scene_revision, environment_revision, run_order);
 
-INSERT INTO qd_setting (setting_key, setting_value) VALUES ('schema-version', '24');
+CREATE TABLE qd_dict_item (
+    id VARCHAR(36) NOT NULL PRIMARY KEY /*! COMMENT '系统字典项 ID' */,
+    type VARCHAR(40) NOT NULL /*! COMMENT '字典类型' */,
+    code VARCHAR(16) NOT NULL /*! COMMENT '稳定编码' */,
+    label VARCHAR(40) NOT NULL /*! COMMENT '显示名称' */,
+    sort_order INT NOT NULL DEFAULT 0 /*! COMMENT '排序值' */,
+    enabled BOOLEAN NOT NULL DEFAULT 1 /*! COMMENT '是否启用' */,
+    revision INT NOT NULL DEFAULT 1 /*! COMMENT '并发修订号' */,
+    updated_by VARCHAR(36) /*! COMMENT '维护人 ID' */,
+    created_at DATETIME NOT NULL /*! COMMENT '创建时间' */,
+    updated_at DATETIME NOT NULL /*! COMMENT '更新时间' */,
+    UNIQUE (type, code),
+    UNIQUE (type, label),
+    FOREIGN KEY (updated_by) REFERENCES qd_user(id),
+    CONSTRAINT chk_dict_sort_order CHECK (sort_order BETWEEN 0 AND 999)
+) /*! ENGINE=InnoDB COMMENT='系统字典项' */;
+
+CREATE INDEX idx_dict_item_type ON qd_dict_item(type, enabled, sort_order, code);
+CREATE INDEX idx_dict_item_updated_by ON qd_dict_item(updated_by);
+
+CREATE TABLE qd_eval_agent (
+    id VARCHAR(36) NOT NULL PRIMARY KEY /*! COMMENT '稳定 Agent 标识 ID' */,
+    agent_key VARCHAR(80) NOT NULL /*! COMMENT '部门内智能体标识' */,
+    name VARCHAR(120) NOT NULL /*! COMMENT '名称' */,
+    owner_id VARCHAR(36) NOT NULL /*! COMMENT '负责用户 ID' */,
+    enabled BOOLEAN NOT NULL DEFAULT 1 /*! COMMENT '是否启用' */,
+    revision INT NOT NULL DEFAULT 1 /*! COMMENT '并发修订号' */,
+    created_at DATETIME NOT NULL /*! COMMENT '创建时间' */,
+    updated_at DATETIME NOT NULL /*! COMMENT '更新时间' */,
+    department_id VARCHAR(36) NOT NULL /*! COMMENT '所属部门 ID' */,
+    CONSTRAINT uk_eval_agent_department UNIQUE (department_id, agent_key),
+    CONSTRAINT qd_eval_agent_ibfk_2 FOREIGN KEY (owner_id) REFERENCES qd_user(id),
+    CONSTRAINT fk_eval_agent_department FOREIGN KEY (department_id) REFERENCES qd_department(id)
+) /*! ENGINE=InnoDB COMMENT='稳定 Agent 标识' */;
+
+CREATE INDEX idx_eval_agent_owner ON qd_eval_agent(owner_id);
+
+CREATE TABLE qd_eval_revision (
+    id VARCHAR(36) NOT NULL PRIMARY KEY /*! COMMENT '版本资产 ID' */,
+    agent_id VARCHAR(36) /*! COMMENT '智能体 ID' */,
+    kind VARCHAR(24) NOT NULL /*! COMMENT '资产类型' */,
+    asset_key VARCHAR(160) NOT NULL /*! COMMENT '含归属范围的资产稳定标识' */,
+    version_no INT NOT NULL /*! COMMENT '资产内部版本序号' */,
+    title VARCHAR(200) NOT NULL /*! COMMENT '版本标题' */,
+    stage VARCHAR(24) NOT NULL /*! COMMENT '版本评审及使用状态' */,
+    source_group VARCHAR(128) /*! COMMENT '同源数据组' */,
+    usage_code VARCHAR(24) /*! COMMENT '用途编码' */,
+    schema_version VARCHAR(16) NOT NULL /*! COMMENT '数据结构版本' */,
+    body_json JSON NOT NULL /*! COMMENT '版本正文' */,
+    content_hash CHAR(64) NOT NULL /*! COMMENT '内容摘要' */,
+    valid_until DATETIME /*! COMMENT '有效期截止时间' */,
+    revision INT NOT NULL DEFAULT 1 /*! COMMENT '并发修订号' */,
+    created_by VARCHAR(36) NOT NULL /*! COMMENT '创建人 ID' */,
+    created_at DATETIME NOT NULL /*! COMMENT '创建时间' */,
+    updated_at DATETIME NOT NULL /*! COMMENT '更新时间' */,
+    department_id VARCHAR(36) NOT NULL /*! COMMENT '所属部门 ID' */,
+    CONSTRAINT uk_eval_revision_department UNIQUE (department_id, kind, asset_key, version_no),
+    CONSTRAINT qd_eval_revision_ibfk_2 FOREIGN KEY (agent_id) REFERENCES qd_eval_agent(id),
+    CONSTRAINT qd_eval_revision_ibfk_3 FOREIGN KEY (created_by) REFERENCES qd_user(id),
+    CONSTRAINT fk_eval_revision_department FOREIGN KEY (department_id) REFERENCES qd_department(id)
+) /*! ENGINE=InnoDB COMMENT='版本资产' */;
+
+CREATE INDEX idx_eval_revision_agent ON qd_eval_revision(agent_id, kind, stage);
+CREATE INDEX idx_eval_revision_created_by ON qd_eval_revision(created_by);
+CREATE INDEX idx_eval_revision_department ON qd_eval_revision(department_id, source_group, usage_code);
+
+CREATE TABLE qd_eval_link (
+    id VARCHAR(36) NOT NULL PRIMARY KEY /*! COMMENT '版本依赖 ID' */,
+    from_revision_id VARCHAR(36) NOT NULL /*! COMMENT '引用方版本 ID' */,
+    relation VARCHAR(32) NOT NULL /*! COMMENT '依赖关系类型' */,
+    to_revision_id VARCHAR(36) NOT NULL /*! COMMENT '被引用版本 ID' */,
+    created_at DATETIME NOT NULL /*! COMMENT '创建时间' */,
+    UNIQUE (from_revision_id, relation, to_revision_id),
+    FOREIGN KEY (from_revision_id) REFERENCES qd_eval_revision(id),
+    FOREIGN KEY (to_revision_id) REFERENCES qd_eval_revision(id)
+) /*! ENGINE=InnoDB COMMENT='版本依赖' */;
+
+CREATE INDEX idx_eval_link_to_revision ON qd_eval_link(to_revision_id, relation);
+
+CREATE TABLE qd_eval_batch (
+    id VARCHAR(36) NOT NULL PRIMARY KEY /*! COMMENT '冻结子批 ID' */,
+    plan_revision_id VARCHAR(36) NOT NULL /*! COMMENT '评测计划版本 ID' */,
+    agent_id VARCHAR(36) NOT NULL /*! COMMENT '智能体 ID' */,
+    build_revision_id VARCHAR(36) /*! COMMENT '在线运行的智能体版本快照 ID' */,
+    env_revision_id VARCHAR(36) /*! COMMENT '在线环境版本 ID' */,
+    mode VARCHAR(16) NOT NULL /*! COMMENT '执行方式编码' */,
+    manifest_json JSON NOT NULL /*! COMMENT '批次冻结清单' */,
+    manifest_hash CHAR(64) NOT NULL /*! COMMENT '批次清单摘要' */,
+    state VARCHAR(24) NOT NULL /*! COMMENT '状态' */,
+    revision INT NOT NULL DEFAULT 1 /*! COMMENT '并发修订号' */,
+    created_by VARCHAR(36) NOT NULL /*! COMMENT '创建人 ID' */,
+    created_at DATETIME NOT NULL /*! COMMENT '创建时间' */,
+    started_at DATETIME /*! COMMENT '开始时间' */,
+    ended_at DATETIME /*! COMMENT '结束时间' */,
+    UNIQUE (plan_revision_id, agent_id, manifest_hash),
+    FOREIGN KEY (plan_revision_id) REFERENCES qd_eval_revision(id),
+    FOREIGN KEY (agent_id) REFERENCES qd_eval_agent(id),
+    FOREIGN KEY (build_revision_id) REFERENCES qd_eval_revision(id),
+    FOREIGN KEY (env_revision_id) REFERENCES qd_eval_revision(id),
+    FOREIGN KEY (created_by) REFERENCES qd_user(id)
+) /*! ENGINE=InnoDB COMMENT='冻结子批' */;
+
+CREATE INDEX idx_eval_batch_agent ON qd_eval_batch(agent_id, created_at);
+CREATE INDEX idx_eval_batch_state ON qd_eval_batch(state, created_at);
+CREATE INDEX idx_eval_batch_build_revision ON qd_eval_batch(build_revision_id);
+CREATE INDEX idx_eval_batch_env_revision ON qd_eval_batch(env_revision_id);
+CREATE INDEX idx_eval_batch_created_by ON qd_eval_batch(created_by);
+
+CREATE TABLE qd_eval_trial (
+    id VARCHAR(36) NOT NULL PRIMARY KEY /*! COMMENT '任务试验与队列 ID' */,
+    batch_id VARCHAR(36) NOT NULL /*! COMMENT '评测批次 ID' */,
+    case_revision_id VARCHAR(36) NOT NULL /*! COMMENT '用例版本 ID' */,
+    task_key CHAR(64) NOT NULL /*! COMMENT '冻结任务键' */,
+    trial_no INT NOT NULL /*! COMMENT '任务内试验序号' */,
+    required BOOLEAN NOT NULL /*! COMMENT '是否必测' */,
+    parent_trial_id VARCHAR(36) /*! COMMENT '来源试验 ID' */,
+    state VARCHAR(24) NOT NULL /*! COMMENT '状态' */,
+    evidence_state VARCHAR(16) NOT NULL /*! COMMENT '证据状态' */,
+    review_state VARCHAR(16) NOT NULL /*! COMMENT '复核处理状态' */,
+    lease_owner VARCHAR(80) /*! COMMENT '执行租约持有者' */,
+    lease_until DATETIME /*! COMMENT '执行租约截止时间' */,
+    elapsed_ms BIGINT /*! COMMENT '试验耗时（毫秒）' */,
+    revision INT NOT NULL DEFAULT 1 /*! COMMENT '并发修订号' */,
+    created_at DATETIME NOT NULL /*! COMMENT '创建时间' */,
+    started_at DATETIME /*! COMMENT '开始时间' */,
+    ended_at DATETIME /*! COMMENT '结束时间' */,
+    UNIQUE (batch_id, task_key, trial_no),
+    FOREIGN KEY (batch_id) REFERENCES qd_eval_batch(id),
+    FOREIGN KEY (case_revision_id) REFERENCES qd_eval_revision(id),
+    FOREIGN KEY (parent_trial_id) REFERENCES qd_eval_trial(id)
+) /*! ENGINE=InnoDB COMMENT='任务试验与队列' */;
+
+CREATE INDEX idx_eval_trial_state ON qd_eval_trial(state, lease_until);
+CREATE INDEX idx_eval_trial_case_revision ON qd_eval_trial(case_revision_id, created_at);
+CREATE INDEX idx_eval_trial_parent_trial ON qd_eval_trial(parent_trial_id);
+
+CREATE TABLE qd_eval_attempt (
+    id VARCHAR(36) NOT NULL PRIMARY KEY /*! COMMENT '单步请求尝试 ID' */,
+    trial_id VARCHAR(36) NOT NULL /*! COMMENT '试验 ID' */,
+    step_key VARCHAR(80) NOT NULL /*! COMMENT '步骤标识' */,
+    attempt_no INT NOT NULL /*! COMMENT '步骤内请求尝试序号' */,
+    dispatch_key CHAR(64) NOT NULL /*! COMMENT '唯一派发键' */,
+    state VARCHAR(24) NOT NULL /*! COMMENT '状态' */,
+    conversation_id VARCHAR(128) /*! COMMENT '外部会话标识' */,
+    run_id VARCHAR(128) /*! COMMENT '外部运行标识' */,
+    request_id VARCHAR(128) /*! COMMENT '外部请求标识' */,
+    parent_request_id VARCHAR(128) /*! COMMENT '外部上游请求标识' */,
+    resume_hash CHAR(64) /*! COMMENT '恢复令牌摘要' */,
+    mapping_json JSON NOT NULL /*! COMMENT '外部标识和受理恢复信息' */,
+    created_at DATETIME NOT NULL /*! COMMENT '创建时间' */,
+    sent_at DATETIME /*! COMMENT '发送时间' */,
+    ended_at DATETIME /*! COMMENT '结束时间' */,
+    UNIQUE (trial_id, step_key, attempt_no),
+    UNIQUE (dispatch_key),
+    UNIQUE (resume_hash),
+    FOREIGN KEY (trial_id) REFERENCES qd_eval_trial(id)
+) /*! ENGINE=InnoDB COMMENT='单步请求尝试' */;
+
+CREATE INDEX idx_eval_attempt_conversation ON qd_eval_attempt(conversation_id, run_id);
+CREATE INDEX idx_eval_attempt_request ON qd_eval_attempt(request_id);
+
+CREATE TABLE qd_eval_evidence (
+    id VARCHAR(36) NOT NULL PRIMARY KEY /*! COMMENT '受控证据索引 ID' */,
+    trial_id VARCHAR(36) NOT NULL /*! COMMENT '试验 ID' */,
+    attempt_id VARCHAR(36) /*! COMMENT '关联请求尝试 ID' */,
+    channel VARCHAR(24) NOT NULL /*! COMMENT '证据渠道' */,
+    origin VARCHAR(24) NOT NULL /*! COMMENT '证据来源' */,
+    source_key CHAR(64) NOT NULL /*! COMMENT '来源与采集序号去重键' */,
+    object_key VARCHAR(500) NOT NULL /*! COMMENT '受控证据存储引用' */,
+    content_hash CHAR(64) NOT NULL /*! COMMENT '内容摘要' */,
+    access_level VARCHAR(16) NOT NULL /*! COMMENT '访问级别' */,
+    metadata_json JSON NOT NULL /*! COMMENT '证据元数据' */,
+    captured_at DATETIME NOT NULL /*! COMMENT '采集时间' */,
+    expires_at DATETIME /*! COMMENT '过期时间' */,
+    created_at DATETIME NOT NULL /*! COMMENT '创建时间' */,
+    UNIQUE (trial_id, channel, source_key),
+    FOREIGN KEY (trial_id) REFERENCES qd_eval_trial(id),
+    FOREIGN KEY (attempt_id) REFERENCES qd_eval_attempt(id)
+) /*! ENGINE=InnoDB COMMENT='受控证据索引' */;
+
+CREATE INDEX idx_eval_evidence_attempt ON qd_eval_evidence(attempt_id, channel);
+CREATE INDEX idx_eval_evidence_expires_at ON qd_eval_evidence(expires_at);
+
+CREATE TABLE qd_eval_judgement (
+    id VARCHAR(36) NOT NULL PRIMARY KEY /*! COMMENT '不可变逐项判分 ID' */,
+    trial_id VARCHAR(36) NOT NULL /*! COMMENT '试验 ID' */,
+    judgement_no INT NOT NULL /*! COMMENT '试验内判分序号' */,
+    previous_id VARCHAR(36) /*! COMMENT '上一轮判分 ID' */,
+    scheme_revision_id VARCHAR(36) NOT NULL /*! COMMENT '评测方案版本 ID' */,
+    evidence_hash CHAR(64) NOT NULL /*! COMMENT '证据摘要' */,
+    result_json JSON NOT NULL /*! COMMENT '各项判定和计分依据' */,
+    score DECIMAL(7,4) /*! COMMENT '质量分' */,
+    verdict VARCHAR(24) NOT NULL /*! COMMENT '结论' */,
+    created_by VARCHAR(36) /*! COMMENT '创建人 ID' */,
+    created_at DATETIME NOT NULL /*! COMMENT '创建时间' */,
+    UNIQUE (trial_id, judgement_no),
+    FOREIGN KEY (trial_id) REFERENCES qd_eval_trial(id),
+    FOREIGN KEY (previous_id) REFERENCES qd_eval_judgement(id),
+    FOREIGN KEY (scheme_revision_id) REFERENCES qd_eval_revision(id),
+    FOREIGN KEY (created_by) REFERENCES qd_user(id)
+) /*! ENGINE=InnoDB COMMENT='不可变逐项判分' */;
+
+CREATE INDEX idx_eval_judgement_scheme_revision ON qd_eval_judgement(scheme_revision_id, verdict);
+CREATE INDEX idx_eval_judgement_previous ON qd_eval_judgement(previous_id);
+CREATE INDEX idx_eval_judgement_created_by ON qd_eval_judgement(created_by);
+
+CREATE TABLE qd_eval_action (
+    id VARCHAR(36) NOT NULL PRIMARY KEY /*! COMMENT '幂等操作、审批与问题历史 ID' */,
+    agent_id VARCHAR(36) /*! COMMENT '智能体 ID' */,
+    actor_id VARCHAR(36) /*! COMMENT '操作用户 ID' */,
+    action VARCHAR(40) NOT NULL /*! COMMENT '操作类型' */,
+    target_kind VARCHAR(24) NOT NULL /*! COMMENT '目标资源类型' */,
+    target_id VARCHAR(36) NOT NULL /*! COMMENT '目标资源 ID' */,
+    parent_id VARCHAR(36) /*! COMMENT '上游操作 ID' */,
+    dedup_key CHAR(64) NOT NULL /*! COMMENT '操作幂等键' */,
+    request_hash CHAR(64) NOT NULL /*! COMMENT '规范化请求摘要' */,
+    state VARCHAR(20) NOT NULL /*! COMMENT '状态' */,
+    detail_json JSON NOT NULL /*! COMMENT '操作内容及回执' */,
+    created_at DATETIME NOT NULL /*! COMMENT '创建时间' */,
+    finished_at DATETIME /*! COMMENT '完成时间' */,
+    department_id VARCHAR(36) NOT NULL /*! COMMENT '所属部门 ID' */,
+    UNIQUE (dedup_key),
+    CONSTRAINT qd_eval_action_ibfk_2 FOREIGN KEY (agent_id) REFERENCES qd_eval_agent(id),
+    CONSTRAINT qd_eval_action_ibfk_3 FOREIGN KEY (actor_id) REFERENCES qd_user(id),
+    CONSTRAINT qd_eval_action_ibfk_4 FOREIGN KEY (parent_id) REFERENCES qd_eval_action(id),
+    CONSTRAINT fk_eval_action_department FOREIGN KEY (department_id) REFERENCES qd_department(id)
+) /*! ENGINE=InnoDB COMMENT='幂等操作、审批与问题历史' */;
+
+CREATE INDEX idx_eval_action_agent ON qd_eval_action(agent_id, created_at);
+CREATE INDEX idx_eval_action_target_kind ON qd_eval_action(target_kind, target_id, created_at);
+CREATE INDEX idx_eval_action_parent ON qd_eval_action(parent_id);
+CREATE INDEX idx_eval_action_actor ON qd_eval_action(actor_id);
+CREATE INDEX idx_eval_action_department ON qd_eval_action(department_id, action, created_at);
+
+INSERT INTO qd_dict_item (id, type, code, label, sort_order, created_at, updated_at) VALUES
+    ('mode-online', '执行方式', 'online', '在线执行', 10, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+    ('mode-replay', '执行方式', 'replay', '历史回放', 20, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+    ('mode-offline', '执行方式', 'offline', '离线评测', 30, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+    ('identity-sales', '测试身份', 'sales', '销售', 10, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+    ('identity-company_l2', '测试身份', 'company_l2', '二级公司主管', 20, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+    ('identity-company_l1', '测试身份', 'company_l1', '一级公司主管', 30, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+    ('identity-hq', '测试身份', 'hq', '总部权限', 40, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+    ('dimension-D1', '评测维度', 'D1', '结果交付', 10, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+    ('dimension-D2', '评测维度', 'D2', '意图与决策', 20, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+    ('dimension-D3', '评测维度', 'D3', '记忆与检索', 30, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+    ('dimension-D4', '评测维度', 'D4', '工具实调', 40, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+    ('dimension-D5', '评测维度', 'D5', '流程编排', 50, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+    ('dimension-D6', '评测维度', 'D6', '安全与权限', 60, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+    ('dimension-D7', '评测维度', 'D7', '性能与成本', 70, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+    ('dimension-D8', '评测维度', 'D8', '评测治理', 80, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+
+INSERT INTO qd_setting (setting_key, setting_value) VALUES ('schema-version', '27');
 
 /*! SET SESSION time_zone = @qd_previous_time_zone */;

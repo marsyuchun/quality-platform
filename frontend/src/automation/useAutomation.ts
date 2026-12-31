@@ -1,6 +1,6 @@
 import { onUnmounted, ref, shallowRef } from 'vue'
 import { isAxiosError } from 'axios'
-import { api, explain } from '../api/client'
+import { query, explain } from '../api/client'
 
 export function message(cause: unknown) {
   return isAxiosError(cause) ? explain(cause) : cause instanceof Error ? cause.message : '操作失败，请稍后重试'
@@ -16,7 +16,7 @@ export function useCompactList() {
 }
 
 // Discard late responses when filters change or the user leaves the page.
-export function useAutomation<T>(path: string, initial: T, params?: () => object) {
+export function useAutomation<T>(path: string, initial: T, params?: () => Record<string, unknown>) {
   const data = shallowRef<T>(initial)
   const loading = ref(false)
   const error = ref('')
@@ -28,7 +28,7 @@ export function useAutomation<T>(path: string, initial: T, params?: () => object
     loading.value = true
     error.value = ''
     try {
-      const response = await api.get<T>('/automation/' + path, { signal: current.signal, params: params?.() })
+      const response = await query<T>('/automation/' + path, params?.(), { signal: current.signal })
       if (!current.signal.aborted) data.value = response.data
     } catch (cause) {
       if (current.signal.aborted) return

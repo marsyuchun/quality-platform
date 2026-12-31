@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { isAxiosError } from 'axios'
-import { api, refreshCsrf, clearCsrf, explain, type Row } from '../api/client.ts'
+import { api, query, refreshCsrf, clearCsrf, explain, type Row } from '../api/client.ts'
 
 export type Department = { id: string; name: string; parentId: string | null }
 export type DepartmentNode = Department & { children: DepartmentNode[]; depth: number; path: string }
@@ -34,12 +34,15 @@ export const useAuth = defineStore('auth', () => {
   const departmentTree = computed(() => buildDepartmentTree(departments.value))
   const departmentError = ref('')
   const departmentLoading = ref(false)
+  // A successful empty list grants access to public items only.
+  const departmentsReady = ref(false)
   const activeDepartmentId = ref('')
   const activeDepartment = computed(() => departments.value.find(item => item.id === activeDepartmentId.value))
   let departmentRequest: AbortController | undefined
 
   function resetDepartments() {
     departmentRequest?.abort()
+    departmentsReady.value = false
     departments.value = []
     departmentLoading.value = false
     departmentError.value = ''
@@ -51,10 +54,11 @@ export const useAuth = defineStore('auth', () => {
     departmentRequest?.abort()
     const request = new AbortController()
     departmentRequest = request
+    departmentsReady.value = false
     departmentLoading.value = true
     departmentError.value = ''
     try {
-      const { data } = await api.get<Department[]>('/departments', { signal: request.signal })
+      const { data } = await query<Department[]>('/departments', {}, { signal: request.signal })
       if (request.signal.aborted) return
       if (!Array.isArray(data) || data.some(item => !item?.id || !item.name || !('parentId' in item))) {
         departmentError.value = '部门数据格式不兼容，请检查 Python 后端和部门表是否已升级。'
@@ -68,10 +72,11 @@ export const useAuth = defineStore('auth', () => {
       }
       departments.value = data
       let preferred = activeDepartmentId.value
-      if (!preferred) {
+      if (!preferred && data.length > 1) {
         try { preferred = localStorage.getItem('qa-diamond.department.' + user.value.id) || '' } catch {}
       }
       activeDepartmentId.value = data.find(item => item.id === preferred)?.id || data[0]?.id || ''
+      departmentsReady.value = true
     } catch (cause) {
       if (request.signal.aborted) return
       departmentError.value = isAxiosError(cause) && cause.response?.status === 404
@@ -104,7 +109,9 @@ export const useAuth = defineStore('auth', () => {
   }
   async function login(username: string, password: string) {
     resetDepartments()
-    user.value = (await api.post('/auth/login', { username, password })).data
+    const { data } = await api.post('/auth/login', { username, password })
+    clearCsrf()
+    user.value = data
     initialized.value = true
     await refreshCsrf()
   }
@@ -121,6 +128,7 @@ export const useAuth = defineStore('auth', () => {
   }
   return {
     user, initialized, load, login, logout, clear,
-    departments, departmentTree, activeDepartment, departmentError, departmentLoading, loadDepartments, selectDepartment,
+    departments, departmentTree, activeDepartment, departmentError, departmentLoading, departmentsReady,
+    loadDepartments, selectDepartment,
   }
 })
